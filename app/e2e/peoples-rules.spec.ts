@@ -11,20 +11,18 @@ async function setPeaceOffersAside(page: Page) {
   await page.addLocatorHandler(talks, () => talks.getByRole('button', { name: 'Decide later' }).click());
 }
 
-// The setup option "New rules for peoples" (#5298, #5296): chosen in the setup, then read on the city panels.
+// Standard rules for Byzantium, Russia and the Celts (#5298, #5296, #5308, #5295, #5343): verified in setup and on city panels.
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
-  test(`New rules for peoples reach the game and the city panels at ${size.width}`, async ({ page }, info) => {
+  test(`Byzantium capital supply and 5-tile reach work in standard games at ${size.width}`, async ({ page }, info) => {
     await page.setViewportSize(size);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await setPeaceOffersAside(page);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
     await page.locator('details.lobby-advanced summary').click();
-    const toggle = page.getByTestId('beta-toggle-peoples').locator('input');
-    await expect(toggle).not.toBeChecked();
-    await toggle.check();
-    await expect(toggle).toBeChecked();
-    await page.getByTestId('beta-toggle-peoples').scrollIntoViewIfNeeded();
+    await expect(page.locator('details.lobby-advanced [data-testid^="beta-toggle-"]')).toHaveCount(1);
+    await expect(page.getByTestId('beta-toggle-colonies')).toBeVisible();
+    await page.getByLabel('Map seed').fill('12345');
     await page.screenshot({ path: info.outputPath('setup.png') });
 
     await page.locator('.faction-current').first().click();
@@ -36,7 +34,6 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.locator('dialog[open] button[data-faction="Byzantium"]').click();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /^Start game/ }).click();
-    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().views?.[0]?.rule_experiments?.peoples_test)).toBe(true);
     await dismissInterstitials(page);
 
     // A second and a third city beside the capital, founded by the engine.
@@ -110,8 +107,6 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await setPeaceOffersAside(page);
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();
-    await page.locator('details.lobby-advanced summary').click();
-    await page.getByTestId('beta-toggle-peoples').locator('input').check();
     await page.locator('.faction-current').first().click();
     await page.locator('dialog[open] button[data-faction="Russia"]').click();
     const sheet = page.locator('dialog[open]').getByTestId('faction-sheet');
@@ -122,7 +117,6 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.screenshot({ path: info.outputPath('conscript-sheet.png') });
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: /^Start game/ }).click();
-    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().views?.[0]?.rule_experiments?.peoples_test)).toBe(true);
     await dismissInterstitials(page);
 
     // The same game with Pike and Shot, a city of 6, Gold and materials for two lots of two.

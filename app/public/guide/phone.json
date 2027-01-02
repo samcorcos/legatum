@@ -331,10 +331,6 @@
     {
      "k": "li",
      "t": "**The Celts** are the one empire barbarians never attack: they leave Celtic units, cities and Settlers alone, and never raid a Celtic city."
-    },
-    {
-     "k": "p",
-     "t": "Some games saved earlier have barbarians off. In those, Raise the Warbands still raises camps. Borders never disperse those camps, and Celtic players get no Gold for clearing them."
     }
    ]
   },
@@ -356,7 +352,7 @@
     },
     {
      "k": "p",
-     "t": "**Sharing Food.** Your cities linked by road automatically share half the Food left after feeding their people. Shared Food gets a 10% bonus. Railways raises it to 20% and Refrigeration to 30%. The hungriest cities get Food first. All connected cities split what remains equally for growth. A city’s Food breakdown lists what it sent by road and what it received. Each city keeps its own reserves. A city that grows on imports may starve if its supply is cut."
+     "t": "**Sharing Food.** Your cities linked by road automatically share half the Food left after feeding their people. Shared Food gets a 10% bonus. Railways raises it to 20% and Refrigeration to 30%. The hungriest cities get Food first. All connected cities split what remains equally for growth. A city’s Food breakdown lists what it sent by road and what it received. Each city keeps its own reserves. A city that grows on imports may starve if its supply is cut. Byzantium’s other cities instead send half their Production and half their surplus Food straight to the capital, and the capital works land up to 5 tiles away."
     },
     {
      "k": "p",
@@ -1054,7 +1050,7 @@
     },
     {
      "k": "li",
-     "t": "**Cossack** (Russia) replaces the Cavalry: +20% combat strength in or next to own territory."
+     "t": "**Conscript** (Russia) replaces the Musketman: one build or purchase gives two, for 2 population, and each costs its own materials."
     },
     {
      "k": "li",
@@ -1238,7 +1234,7 @@
     },
     {
      "k": "p",
-     "t": "**Feeding the warbands.** Each turn the Celts pay 6 Gold for every barbarian camp within 3 tiles of their cities, including the camps they raise. A camp near two Celtic cities is paid for once. Clearing a camp ends its cost. The Gold breakdown lists it as Feeding the warbands."
+     "t": "**Hiring soldiers.** To hire, select one of your camps, or a soldier in a city’s build list. Each camp hires out one soldier a turn. The soldier appears beside the camp after combat. If the camp is cleared that turn, or no tile beside it is free, you get everything back. Clearing a camp that appeared in your land pays you nothing. Rivals still earn the usual Gold for it."
     },
     {
      "k": "p",
@@ -1246,7 +1242,7 @@
     },
     {
      "k": "p",
-     "t": "A sack also raises a Celtic warband camp, with its guard and scout, on a free tile within 3 tiles of the ruins, in unowned land or Celtic territory. A tile in the territory of a Celtic city that has no camp yet comes first, so a sack can finish **Raise the Warbands** for that city. The camp counts toward it only if it stands in a Celtic city’s territory. If there is no such tile, there is no camp."
+     "t": "A sack also raises a Celtic warband camp, with its guard and scout, on a free tile within 3 tiles of the ruins, in unowned land or Celtic territory. A tile in the territory of a Celtic city that has no camp yet comes first. If the camp is in your land or within 3 tiles of your city, it hires out soldiers to you. If there is no such tile, there is no camp."
     },
     {
      "k": "p",
@@ -1660,10 +1656,6 @@
     },
     {
      "k": "p",
-     "t": "**Raise the Warbands (Celts):** raise a warband camp in the territory of each of your cities that has none, on the farthest free tile. Each camp costs 6 Gold a turn. After that, you wait 10 turns before you can raise them again. A warband camp is a barbarian camp with a guard and a scout: it raids your rivals and never you. Borders never disperse it, and its tile yields nothing. A rival that clears one takes the usual Gold reward."
-    },
-    {
-     "k": "p",
      "t": "**Ruhr Foundries (Germany):** have a Ruhr Foundry in every city you own, with at least 4 cities."
     },
     {
@@ -1838,6 +1830,18 @@
     },
     {
      "k": "p",
+     "t": "**Strength:** Each turn, every other Byzantine city sends half its Production and half the Food left after its people eat to the capital. No road is needed. If roads join a city to the capital, the Food it sends gets the usual road bonus. A city that is occupied, resisting or being razed sends nothing. If you have no capital that can receive it, each city keeps what it makes."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** You can’t turn this off, and Byzantine cities don’t share Food with each other by road."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** Your capital works, buys and improves tiles up to 5 tiles away. Every other city reaches 3 tiles. Two cities never work the same tile: it stays with the city that has it while that city can reach it. If the capital moves or is lost, the old one reaches 3 tiles again at once."
+    },
+    {
+     "k": "p",
      "t": "**Strength:** Tagmatic Soldier replaces the Pikeman: +4 strength, +10 Production."
     },
     {
@@ -1906,11 +1910,11 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** A sack carries off 60 Gold per population and raises a warband camp near the ruins."
+     "t": "**Strength:** A camp in your land, or within 3 tiles of one of your cities, hires out one soldier a turn of any kind you know. You pay 1 Gold per Production, plus the usual materials. The soldier appears beside the camp after combat and can act next turn. If it can’t appear, you pay nothing. You start with one camp. Every 6 turns another appears in your land if a free tile is at least 6 tiles from every other camp and every rival city. With no camp and no such tile, your capital hires one soldier a turn instead."
     },
     {
      "k": "p",
-     "t": "**Price:** Celts burn the cities they capture, except original capitals, which they keep. A city you founded comes home intact when you retake it."
+     "t": "**Price:** Your cities can’t train or buy soldiers. They still build Scouts, Settlers and aircraft. Rivals can clear your camps."
     },
     {
      "k": "p",
@@ -1918,7 +1922,15 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Each barbarian camp within 3 tiles of your cities costs 6 Gold a turn."
+     "t": "**Price:** A tile with a camp or barbarian yields nothing."
+    },
+    {
+     "k": "p",
+     "t": "**Strength:** A sack carries off 60 Gold per population and raises a warband camp near the ruins."
+    },
+    {
+     "k": "p",
+     "t": "**Price:** Celts burn the cities they capture, except original capitals, which they keep. A city you founded comes home intact when you retake it."
     },
     {
      "k": "p",
@@ -2222,15 +2234,15 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected)."
+     "t": "**Strength:** Mass Conscription takes 75% off the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected)."
     },
     {
      "k": "p",
-     "t": "**Price:** A city needs population 2 or more to train or buy a land military unit, which takes 1 population."
+     "t": "**Price:** A city needs population 2 or more to train or buy a land military unit, which takes 1 population. Two Conscripts come together and take 2, so the city needs 3."
     },
     {
      "k": "p",
-     "t": "**Price:** All your land military units fight at −10% combat strength, except Scouts and Aircraft."
+     "t": "**Price:** All your land military units fight at −20% combat strength, except Scouts and Aircraft."
     },
     {
      "k": "p",
@@ -2242,11 +2254,11 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Cossack replaces the Cavalry: +20% combat strength in or next to own territory."
+     "t": "**Strength:** Conscript replaces the Musketman: one build or purchase gives two, for 2 population, and each costs its own materials."
     },
     {
      "k": "p",
-     "t": "Cossack replaces Cavalry: +20% combat strength in or next to own territory. Zemstvo replaces Mill: 200 Production, +4 Food, +1 Production. Needs Feudalism."
+     "t": "Conscript replaces Musketman: one build or purchase gives two, for 2 population, and each costs its own materials. Zemstvo replaces Mill: 200 Production, +4 Food, +1 Production. Needs Feudalism."
     },
     {
      "k": "p",
@@ -2254,7 +2266,7 @@
     },
     {
      "k": "p",
-     "t": "Cossack compared with the Cavalry: +20% combat strength in or next to own territory."
+     "t": "Conscript compared with the Musketman: one build or purchase gives two. The two take 2 population, so the city needs 3. Each costs its own materials."
     },
     {
      "k": "p",
@@ -3324,7 +3336,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Strength: Burning a city pays you 60 Gold per population and raises a warband camp. Price: Celts burn the cities they capture, except original capitals. Each barbarian camp within 3 tiles of your cities costs 6 Gold a turn."
+     "t": "**In the game.** Strength: Hire soldiers with Gold at barbarian camps in or near your land. Price: Your cities can’t train or buy soldiers. A tile with a camp or barbarian yields nothing. Celts burn the cities they capture, except original capitals."
     },
     {
      "k": "h",
@@ -3348,7 +3360,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Strength: Buy a bordering rival city with Gold. The Gold goes to its owner. Price: Lose your capital and your empire falls. Armies keep the cities they hold; the rest become barbarian camps that raid the conqueror."
+     "t": "**In the game.** Strength: Buy a bordering rival city with Gold. The Gold goes to its owner. Price: Lose your capital and your empire falls. Armies keep the cities they hold; the rest become barbarian camps that raid the conqueror. Your other cities keep only half of their Production and surplus Food."
     },
     {
      "k": "h",
@@ -3404,7 +3416,7 @@
     },
     {
      "k": "p",
-     "t": "**In the game.** Strength: Your land military units cost half as much. Price: Each land military unit costs 1 population. Your land military units fight at −10% combat strength."
+     "t": "**In the game.** Strength: Your land military units cost 75% less. Price: Each land military unit costs 1 population. Your land military units fight at −20% combat strength."
     },
     {
      "k": "h",
@@ -3544,11 +3556,11 @@
     },
     {
      "k": "h",
-     "t": "History of the Cossack"
+     "t": "History of the Conscript"
     },
     {
      "k": "p",
-     "t": "**In the game.** Russia. Cossack replaces the Cavalry. +20% combat strength in or next to own territory."
+     "t": "**In the game.** Russia. Conscript replaces the Musketman. One build or purchase gives two, for 2 population, and each costs its own materials."
     },
     {
      "k": "h",

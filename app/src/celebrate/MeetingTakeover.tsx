@@ -43,7 +43,7 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   useMeetingMusic(lead?.faction);
   if (!view || !card || !lead) return null;
   const info = FACTION_INFO[lead.faction];
-  const counter = counteredBy(lead.faction, view.rule_experiments);
+  const counter = counteredBy(lead.faction);
   const relation = relationWith(view, card.team)?.state ?? 'Peace';
   const greeting = relation === 'War' ? { line: MEETING_AT_WAR[lead.faction] } : GREETING[lead.faction];
   const name = empireNameOf(card.members.map((m) => view.players.find((p) => p.id === m.id)).filter((p): p is NonNullable<typeof p> => !!p), knownPlayers(view));
@@ -53,7 +53,7 @@ export function MeetingTakeover({ moment, dismiss }: { moment: Moment; dismiss()
   const peoples = [...new Set(card.members.map((m) => m.faction))];
   const two = peoples.length > 1;
   const about = peoples.map((f) => {
-    const pairs = sheetPairs(f, view.rule_experiments);
+    const pairs = sheetPairs(f);
     // A row written for the piece's own card stays out only when it leans on that card's header ("Iron Working unlocks it").
     const strengths = pairs.filter((p) => p.strength && p.strengthIcon && !(p.onCard && /\bunlocks it\b/.test(p.strength))).slice(0, two ? 2 : 3);
     const prices = pairs.filter((p) => p.price && p.priceIcon).slice(0, two ? 1 : 2);

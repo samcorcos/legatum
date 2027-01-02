@@ -2932,7 +2932,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             sell_above,
             buy_rules,
             cities_bought,
-            wild_called_turn,
             stopped_mission_chapter,
             mission_cities,
         } = sp;
@@ -2961,7 +2960,6 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
         dp.free_techs_pool = free_techs_pool.clone();
         dp.veterans_retired = *veterans_retired;
         dp.cities_bought = *cities_bought;
-        dp.wild_called_turn = *wild_called_turn;
         if dp.explored != *explored {
             dp.explored.clone_from(explored);
         }

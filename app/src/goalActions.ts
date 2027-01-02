@@ -1,9 +1,8 @@
-// The one-time great deeds (Athens' broadcast, the Celts' warbands, Sparta's retirement of a veteran) and a received broadcast's free-technology
+// The one-time great deeds (Athens' broadcast, Sparta's retirement of a veteran) and a received broadcast's free-technology
 // picks, as the UI reads them. Rules live in the core (`rules::actions`); this is only what the screens need around them: the
 // pending order, the preview rows and the picker's selection rules.
 import { TECH_ERA } from './data';
-import { distance as hexDistance } from './hex';
-import type { CityView, FreeTechsView, GameAction, Hex, Order, PlayerView, ResearchView, RetireVeteranView, TechId, UnitId, UnitView } from './types';
+import type { FreeTechsView, GameAction, Hex, Order, PlayerView, ResearchView, RetireVeteranView, TechId, UnitId, UnitView } from './types';
 
 type Kind = GameAction['action'];
 
@@ -31,37 +30,13 @@ export const pendingRetire = (orders: readonly Order[], unit: UnitId): Order | u
 export const clearRetire = (orders: Order[], unit: UnitId): Order[] =>
   orders.filter((o) => !(o.type === 'Action' && o.action.action === 'RetireVeteran' && o.action.unit === unit));
 
-/** What the map marks while a great deed is weighed: the warbands' cities and camps, the cities where a veteran may retire. */
+/** What the map marks while a great deed is weighed: the cities where a veteran may retire. */
 export interface GoalPreview {
   cities: Hex[];
-  /** Where Call the warbands would raise its camps. */
-  camps: Hex[];
-  /** Valid places for a one-time unit action (Agoge cities for a retiring veteran). */
+  /** Valid places for a one-time unit action (Agoge cities for a retiring veteran, or a hired soldier's tile). */
   places: Hex[];
 }
-const NO_PREVIEW: GoalPreview = { cities: [], camps: [], places: [] };
-
-export interface WildRow {
-  city: CityView;
-  /** Where its camp would stand. */
-  at: Hex;
-  /** Distance from the city, in hexes. */
-  hexes: number;
-}
-
-/** Call the warbands's per-city preview from the core's view, with each city named. */
-export function wildRows(view: PlayerView): WildRow[] {
-  return (view.actions?.wild?.sites ?? []).flatMap((s) => {
-    const city = view.cities.find((c) => c.id === s.city);
-    return city ? [{ city, at: s.at, hexes: hexDistance(city.pos, s.at) }] : [];
-  });
-}
-
-/** The cities the call touches and the camps it would raise. */
-export function wildPreview(view: PlayerView): GoalPreview | null {
-  const rows = wildRows(view);
-  return rows.length ? { ...NO_PREVIEW, cities: rows.map((r) => r.city.pos), camps: rows.map((r) => r.at) } : null;
-}
+const NO_PREVIEW: GoalPreview = { cities: [], places: [] };
 
 /** The viewer's veteran entry (at the retire level or higher), if `unit` is one. */
 export const retireEntry = (view: PlayerView, unit: UnitId): RetireVeteranView | undefined =>

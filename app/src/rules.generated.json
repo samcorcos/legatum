@@ -1501,8 +1501,6 @@
   "captureResistanceTurns": 6,
   "celtsHireRange": 3,
   "celtsSackGoldPerPopulation": 60,
-  "celtsWarbandFeedGold": 6,
-  "celtsWarbandFeedRadius": 3,
   "cityGaps": {
     "Athens": 3,
     "Aztecs": 3,
@@ -1537,7 +1535,6 @@
   ],
   "constantinopleWallsQuietTurns": 5,
   "constantinopleWallsRecoveryPercent": 10,
-  "cossackHomelandPercent": 20,
   "defaultTurnLimit": 500,
   "earlyTankMoves": 3,
   "educationDiffusionPercent": 5,
@@ -6940,10 +6937,10 @@
       "target": 1
     },
     "Celts": {
-      "kind": "Live",
-      "label": "cities with a wild camp",
-      "rule": "Wild",
-      "target": 1
+      "kind": "Permanent",
+      "label": "no great deed",
+      "rule": "None",
+      "target": 0
     },
     "Egypt": {
       "kind": "Held",
@@ -7038,8 +7035,8 @@
       "Walls": "Castrum"
     },
     "Russia": {
-      "Cavalry": "Cossack",
-      "Mill": "Zemstvo"
+      "Mill": "Zemstvo",
+      "Musketman": "Conscript"
     },
     "Sparta": {
       "Spearman": "Spartan Hoplite"
@@ -13590,12 +13587,6 @@
   "mountedMoves": 4,
   "mountedStrengthPercent": 130,
   "mountedVsRangedLabel": "Mounted against ranged (+40%)",
-  "peoplesTestUnitNames": {
-    "Russia": {
-      "Cavalry": "Cavalry",
-      "Musketman": "Conscript"
-    }
-  },
   "phalanxLabel": "Phalanx: next to another Hoplite",
   "phalanxUnits": {
     "Athens": {
@@ -14380,10 +14371,8 @@
   "rollMax": 100,
   "rollMin": 100,
   "romeBarbarianBonusPercent": 50,
-  "russiaConscriptPenaltyPercent": 10,
-  "russiaConscriptionCostPercent": 50,
-  "russiaTestCostPercent": 25,
-  "russiaTestPenaltyPercent": 20,
+  "russiaConscriptPenaltyPercent": 20,
+  "russiaConscriptionCostPercent": 25,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,
@@ -14434,7 +14423,7 @@
     "India": "Knight",
     "Mongols": "Knight",
     "Rome": "Phalangite",
-    "Russia": "Cavalry",
+    "Russia": "Musketman",
     "Sparta": "Spearman",
     "Switzerland": "Pikeman"
   },
@@ -28917,7 +28906,6 @@
   "wallsHpPerLevel": 50,
   "wallsQuietTurns": 5,
   "wallsRepairPerTurn": 20,
-  "wildCooldownTurns": 10,
   "woundImmunity": {
     "Athens": [],
     "Aztecs": [],

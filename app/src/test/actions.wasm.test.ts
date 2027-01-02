@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { RULES, TECHS, TECH_ERA, HORSE_MOUNTED, AZTEC_NO_HORSES } from '../data';
 import type { Faction, GameAction, Order, TechId } from '../types';
-import { distance, fromOffset, within } from '../hex';
+import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
 import { BARBARIAN, beginGreatDeed, idxOf, refreshVision, blankMap } from './fixtureEngine';
@@ -112,7 +112,7 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
       // Neither rival knows anything yet, so the five Ancient technologies without prerequisites are on offer.
       expect(prompt.choices).toEqual(['Irrigation', 'BronzeWorking', 'Masonry', 'Currency', 'Writing']);
     }
-    expect(core.view(0).actions).toEqual({ broadcast: null, free_techs: null, retire: null, wild: null });
+    expect(core.view(0).actions).toEqual({ broadcast: null, free_techs: null, retire: null });
     // Nothing is chosen for a human, however many turns pass.
     for (let i = 0; i < 3; i++) core.endTurn({});
     expect(core.view(1).actions!.free_techs!.pending).toBe(3);
@@ -228,37 +228,6 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     beginGreatDeed(s, 0);
     return { s, cities };
   }
-  const call = () => action({ action: 'CallTheWild' });
-
-  for (const barbarians of [false, true]) {
-    it(`calls the warbands with barbarians ${barbarians ? 'on' : 'off'}: camps, guards, events and the deed`, () => {
-      const { s, cities } = celts(barbarians);
-      const core = pair(s);
-      const w = core.view(0).actions!.wild!;
-      expect(w).toMatchObject({ blocker: null, with_camp: 0, cities: 2 });
-      expect(w.sites.map((x) => x.city)).toEqual(cities.map((c) => c.id));
-      expect(core.view(1).actions!.wild ?? null).toBeNull();
-      expect(messages(core, 0, [call()])).toEqual([]);
-      expect(messages(core, 0, [call(), call()])).toEqual(['That action is already ordered this turn']);
-      expect(messages(core, 1, [call()])).toEqual(['No mission under way asks for this']);
-      const orders: Record<number, Order[]> = { 0: [call()] };
-      const b = core.endTurn(orders);
-      expect(b.events.find((e) => e.type === 'WildCalled')).toMatchObject({ player: 0, camps: 2 });
-      const cv = core.view(0);
-      // The camps rise on the previewed sites, each with a guard on it and a scout beside it.
-      const sites = w.sites.map((x) => x.at);
-      expect(cv.barbarian_camps!.map((c) => c.pos)).toEqual(sites);
-      expect(cv.units.every((u) => u.owner === BARBARIAN)).toBe(true);
-      expect(cv.units.filter((u) => u.kind === 'Spearman').map((u) => u.pos)).toEqual(sites);
-      expect(cv.units.filter((u) => u.kind === 'Scout').map((u, i) => distance(u.pos, sites[i]))).toEqual([1, 1]);
-      expect(cv.faction_goal).toMatchObject({ value: 2, target: 2, live: true });
-      expect(cv.actions!.wild).toMatchObject({ with_camp: 2, sites: [], blocker: expect.stringContaining('again in') });
-      // Natural camps never join them with barbarians off; borders never disperse them.
-      for (let i = 0; i < 4; i++) core.endTurn({});
-      expect(core.view(0).barbarian_camps!.map((c) => c.pos)).toEqual(sites);
-      expect(core.view(0).faction_goal).toMatchObject({ value: 2 });
-    });
-  }
 
   it('resolves rite camps and natural barbarians with the same unit rules', () => {
     const { s, cities } = celts(true);
@@ -282,9 +251,9 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     for (const u of [raider, natural]) expect(pos(u.id)).not.toEqual(u.pos);
   });
 
-  it('pays nothing for clearing a camp the rite raised, and the deed follows a cleared camp', () => {
+  it('pays nothing for clearing a camp raised in Celtic land while rivals earn the usual Gold', () => {
     const { s, cities } = celts(true);
-    // Two rite camps (one per city), standing in the territory they were raised for.
+    // Two rite camps (one per city), standing in Celtic territory.
     const spots = [fromOffset(5, 8), fromOffset(15, 8)];
     for (const [i, at] of spots.entries()) {
       s.barbarians!.camps.push({ id: i, pos: at, founded_turn: 1, guard: null, scout: null, raiders: [], scout_report: null, raid: null, next_raid_turn: 0, next_spawn_turn: 99, rite: 0 });
@@ -295,7 +264,6 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     spawnUnit(s, 1, 'Spearman', spots[1], false);
     Object.assign(s.diplomacy!, { open_borders: [[0, 1]] });
     const core = pair(s);
-    expect(core.view(0).faction_goal).toMatchObject({ value: 2, target: 2 });
     const goldBefore = core.view(0).economy.gold, rivalBefore = core.view(1).economy.gold;
     const b = core.endTurn({});
     const cleared = b.events.filter((e) => e.type === 'BarbarianCampCleared') as { by: number; gold: number }[];
@@ -303,9 +271,5 @@ describe.skipIf(!available)('one-time actions core behavior', () => {
     expect(core.view(1).economy.gold).toBeGreaterThan(rivalBefore);
     expect(core.view(0).economy.gold - goldBefore).toBeLessThan(cleared[1].gold);
     expect(core.view(0).barbarian_camps ?? []).toEqual([]);
-    expect(core.view(0).faction_goal).toMatchObject({ value: 0, done: false });
-    // With the camps gone, both cities can be called for again.
-    expect(core.view(0).actions!.wild).toMatchObject({ blocker: null, with_camp: 0 });
-    expect(core.view(0).actions!.wild!.sites.map((x) => x.city)).toEqual(cities.map((c) => c.id));
   });
 });

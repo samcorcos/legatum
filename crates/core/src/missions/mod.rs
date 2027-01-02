@@ -1042,7 +1042,7 @@ fn progress(
                 .count() as i32,
             n,
         ),
-        // While the Celts hire their soldiers, one hire stands in for Raise the Warbands.
+        // The Celts' great deed is hiring a soldier at a barbarian camp.
         Deed::GreatDeed if crate::hire::on(state, p) => of(counted, 1),
         Deed::GreatDeed => {
             let met = goals::met(state, p);
@@ -1063,10 +1063,10 @@ fn progress(
 /// which is not the deed, and the rest are only built or not. A tomb that stands in lost hands is
 /// retaken, not built again, so it has no turns to count (`PlayerView::royal_tombs` names its city).
 fn great_deed_total(state: &GameState, p: PlayerId) -> Option<(i32, i32)> {
-    use goals::GoalRule::{Factories, Hoard, ImperialGranaries, Retire, Tomb, Wild};
+    use goals::GoalRule::{Factories, Hoard, ImperialGranaries, Retire, Tomb};
     if !matches!(
         goals::rule(state, p),
-        Hoard | ImperialGranaries | Factories | Wild | Retire | Tomb
+        Hoard | ImperialGranaries | Factories | Retire | Tomb
     ) || goals::tomb_city(state, p).is_some()
     {
         return None;

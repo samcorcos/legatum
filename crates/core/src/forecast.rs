@@ -342,8 +342,8 @@ fn forecast_city_strike_inner<const PARTS: bool>(
 }
 
 /// `u` as the viewer knows it, fighting on `at`: its own tile, or the city it is about to hold.
-fn fighter<'a>(view: &PlayerView, u: &'a crate::view::UnitView, at: Hex) -> combat::Fighter<'a> {
-    let off = view.rule_experiments.fighting_rules();
+fn fighter<'a>(view: &PlayerView, u: &'a crate::view::UnitView, _at: Hex) -> combat::Fighter<'a> {
+    let off = view.rule_experiments.faction_rules_off;
     let made_by = view.made_by(u);
     combat::Fighter {
         off,
@@ -354,8 +354,6 @@ fn fighter<'a>(view: &PlayerView, u: &'a crate::view::UnitView, at: Hex) -> comb
         level: u.level,
         promotions: &u.promotions,
         phalanx: phalanx_neighbour(view, u),
-        homeland: crate::data::is_cossack_rules(off, made_by, u.kind)
-            && view_in_or_adjacent_own_territory(view, u.owner, at),
         barbarian: u.owner.is_barbarian(),
         handicap: u.handicap,
     }
@@ -386,19 +384,6 @@ fn phalanx_neighbour(view: &PlayerView, u: &crate::view::UnitView) -> bool {
                     && crate::data::is_hoplite_rules(off, view.made_by(o), o.kind)
             })
         })
-}
-
-/// Whether `pos` is in `owner`'s territory or adjacent to a tile owned by `owner` in the view.
-pub(crate) fn view_in_or_adjacent_own_territory(
-    view: &PlayerView,
-    owner: PlayerId,
-    pos: Hex,
-) -> bool {
-    view.tile(pos).is_some_and(|t| t.owner == Some(owner))
-        || pos
-            .neighbors()
-            .into_iter()
-            .any(|h| view.tile(h).is_some_and(|t| t.owner == Some(owner)))
 }
 
 /// Whether a known city fires in the ranged phase: it has Walls (any tier) and HP left
@@ -648,7 +633,6 @@ fn air_defence_forecast(
         level: 0,
         promotions: &[],
         phalanx: false,
-        homeland: false,
         barbarian: false,
         handicap: crate::handicap::in_view(view, city.owner).strength,
     };

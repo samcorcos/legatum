@@ -63,7 +63,6 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
             sell_above: Default::default(),
             buy_rules: Default::default(),
             cities_bought: 0,
-            wild_called_turn: None,
         })
         .collect();
     GameState {
@@ -252,6 +251,7 @@ pub fn try_new_game(setup: &GameSetup) -> Result<GameState, String> {
         spawn_unit(&mut state, owner, first_unit, room[0]);
         spawn_unit(&mut state, owner, second_unit, room[1]);
     }
+    crate::rules::barbarians::raise_start_camps(&mut state);
     // Place extras after all ordinary units, retaining their IDs. Breadth-first search
     // stays on connected passable land, never stacks civilians, and has a fixed hex order.
     for (i, &start) in starts.iter().enumerate() {
@@ -288,7 +288,6 @@ pub fn try_new_game(setup: &GameSetup) -> Result<GameState, String> {
             return Err("not enough connected land for starting Settlers".into());
         }
     }
-    crate::rules::barbarians::raise_start_camps(&mut state);
     state.history.first_turn = 1;
     state.history.empires = vec![crate::history::EmpireHistory::default(); state.players.len()];
     visibility::update_explored(&mut state);
@@ -310,7 +309,12 @@ mod tests {
             let state = new_game(&setup(seed));
             assert_eq!(state.turn, 1);
             assert_eq!(state.cities.len(), state.players.len());
-            assert_eq!(state.units.len(), 2 * state.players.len(), "seed {seed}");
+            let empire_units = state
+                .units
+                .values()
+                .filter(|u| !u.owner.is_barbarian())
+                .count();
+            assert_eq!(empire_units, 2 * state.players.len(), "seed {seed}");
             for p in &state.players {
                 let mut kinds: Vec<UnitKind> = state.units_of(p.id).map(|u| u.kind).collect();
                 kinds.sort();
@@ -322,10 +326,12 @@ mod tests {
             let mut occupied = BTreeSet::new();
             for u in state.units.values() {
                 assert!(state.map.move_cost(u.pos).is_some(), "seed {seed}: {u:?}");
-                assert_eq!(
-                    u.moves_left,
+                let expected_moves = if u.owner.is_barbarian() {
+                    data::unit_stats(u.kind).moves
+                } else {
                     data::unit_stats_for(state.player(u.owner).faction, u.kind).moves
-                );
+                };
+                assert_eq!(u.moves_left, expected_moves);
                 assert_eq!(u.hp, UNIT_HP);
                 let class = data::unit_stats(u.kind).military;
                 assert!(

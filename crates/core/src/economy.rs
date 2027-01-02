@@ -1819,41 +1819,6 @@ pub fn treaty_upkeep(state: &GameState, p: PlayerId) -> Breakdown {
     b
 }
 
-/// Feed the warbands (Celts, rules 101): how many barbarian camps lie within
-/// `CELTS_WARBAND_FEED_RADIUS` tiles of one of this empire's cities. Each camp counts once, the
-/// Celts' own Raise the Warbands camps included. 0 for every other faction and with the rule off.
-pub fn warband_feed_camps(state: &GameState, p: PlayerId) -> i32 {
-    if state.player(p).faction != Faction::Celts
-        || state
-            .setup
-            .rule_experiments
-            .rule_off(FactionRule::CeltsFeedWarbands)
-        || crate::hire::on(state, p)
-    {
-        return 0;
-    }
-    let Some(barbarians) = &state.barbarians else {
-        return 0;
-    };
-    barbarians
-        .camps
-        .iter()
-        .filter(|camp| {
-            crate::limited_wars::owned_cities(state, p)
-                .any(|city| city.pos.distance(camp.pos) <= data::CELTS_WARBAND_FEED_RADIUS)
-        })
-        .count() as i32
-}
-
-/// The breakdown label for the Celts' warband upkeep.
-pub fn warband_feed_label(camps: i32) -> String {
-    format!(
-        "Feeding the warbands ({camps} camp{} × {} Gold)",
-        if camps == 1 { "" } else { "s" },
-        data::CELTS_WARBAND_FEED_GOLD
-    )
-}
-
 /// Gold a turn for `units` military units that pay upkeep (`data::pays_upkeep`), the free ones
 /// included. `off`: faction rules switched off.
 pub fn army_upkeep(off: FactionRuleSet, faction: Faction, units: i32) -> i32 {
@@ -1906,13 +1871,6 @@ pub(crate) fn upkeep_breakdown_with_military(
         ) - paid * UPKEEP_PER_UNIT,
     );
     b.add("Treaties", treaty_upkeep(state, p).total);
-    let camps = warband_feed_camps(state, p);
-    if camps > 0 {
-        b.add(
-            warband_feed_label(camps),
-            camps * data::CELTS_WARBAND_FEED_GOLD,
-        );
-    }
     b
 }
 
@@ -2114,14 +2072,9 @@ fn base_player_income_inner(
     let upkeep = upkeep(state, p);
     GoldRates::of(state, p).apply(&mut gold, cities.gold, science.total);
     let treaties = treaty_upkeep(state, p);
-    let feed_camps = warband_feed_camps(state, p);
-    let feed = feed_camps * data::CELTS_WARBAND_FEED_GOLD;
-    gold.add("Unit upkeep", treaties.total + feed - upkeep);
+    gold.add("Unit upkeep", treaties.total - upkeep);
     for (label, amount) in treaties.parts {
         gold.add(format!("Treaty upkeep: {label}"), -amount);
-    }
-    if feed > 0 {
-        gold.add(warband_feed_label(feed_camps), -feed);
     }
     PlayerIncome {
         cities,
@@ -2662,7 +2615,7 @@ pub fn production_cost_for(
     } else if mongols_horse_discount_for(rules, faction, item) {
         faction_cost * MONGOLS_HORSE_COST_PERCENT / 100
     } else if russia_conscription_applies_for(rules, faction, item) {
-        faction_cost * rules.russia_cost_percent() / 100
+        faction_cost * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100
     } else {
         faction_cost
     };
@@ -2727,7 +2680,7 @@ fn undiscounted_production_cost(
     } else if mongols_horse_discount(state, owner, item) {
         faction_cost * MONGOLS_HORSE_COST_PERCENT / 100
     } else if russia_conscription_applies(state, owner, item) {
-        faction_cost * state.setup.rule_experiments.russia_cost_percent() / 100
+        faction_cost * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100
     } else {
         faction_cost
     };
@@ -2747,6 +2700,8 @@ fn undiscounted_production_cost(
 /// The Mongols pay this percent of the listed Production (and therefore Gold) price for
 /// pre-Modern horse-mounted units (#463: 33% off, integer floor).
 pub const MONGOLS_HORSE_COST_PERCENT: i32 = 67;
+/// Breakdown line for Russia's Mass Conscription discount (#5296, #5343).
+pub const RUSSIA_COST_LABEL: &str = "Russia: Mass Conscription −75%";
 
 fn mongols_horse_discount_for(
     rules: &crate::experiments::RuleExperiments,
@@ -2783,10 +2738,9 @@ pub fn russia_conscription_applies_for(
         && matches!(item, ProductionItem::Unit { unit } if data::is_conscript_unit(unit))
 }
 
-/// Russia's Mass Conscription (#1217): halves Production (and Gold) cost of land military units
-/// (a quarter of it under `RuleExperiments::peoples_test`)
-/// (Melee, Ranged, Mounted; not Scouts, Settlers, or Aircraft), requires city population >= 2,
-/// and consumes 1 population on completion or purchase.
+/// Russia's Mass Conscription (#1217, #5296, #5343): land military units (Melee, Ranged, Mounted;
+/// not Scouts, Settlers, or Aircraft) cost 25% of the listed Production and Gold, require city
+/// population >= 2 (3 for Conscripts), and consume 1 population per unit on completion or purchase.
 pub fn russia_conscription_applies(
     state: &GameState,
     owner: crate::types::PlayerId,
@@ -2828,7 +2782,7 @@ pub fn units_made(
 ) -> i32 {
     match item {
         ProductionItem::Unit { unit }
-            if data::is_conscript_rules(rules.fighting_rules(), faction, unit) =>
+            if data::is_conscript_rules(rules.faction_rules_off, faction, unit) =>
         {
             data::CONSCRIPTS_PER_BUILD
         }
@@ -3226,10 +3180,9 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
         );
     }
     if russia_conscription_applies(state, city.owner, item) {
-        let rules = &state.setup.rule_experiments;
         production.add(
-            rules.russia_cost_label(),
-            production.total * rules.russia_cost_percent() / 100 - production.total,
+            RUSSIA_COST_LABEL,
+            production.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - production.total,
         );
     }
     if matches!(item, ProductionItem::Improvement { improvement, tile } if crate::improvements::is_repair_kind(state, tile, improvement))

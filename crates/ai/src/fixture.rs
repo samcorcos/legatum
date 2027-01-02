@@ -215,7 +215,6 @@ impl ViewBuilder {
                 science: 0,
                 power: 0,
                 lead_percent: 0,
-                wild_called_turn: None,
                 unmet: false,
                 wears: None,
             })
@@ -1212,13 +1211,6 @@ pub fn assert_valid(view: &PlayerView, orders: &[Order]) {
                                 .any(|v| v.unit == *unit && v.blocker.is_none())
                         }),
                         "veteran retired while unavailable"
-                    ),
-                    Action::CallTheWild => assert!(
-                        view.actions
-                            .wild
-                            .as_ref()
-                            .is_some_and(|w| w.blocker.is_none()),
-                        "the Wild called while unavailable"
                     ),
                     Action::ChooseFreeTechs { techs } => {
                         assert!(

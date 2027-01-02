@@ -20,7 +20,6 @@ fn setup(seed: u64) -> GameSetup {
         }
     }
     setup.barbarians = true;
-    setup.rule_experiments.peoples_test = true;
     setup
 }
 
@@ -92,7 +91,10 @@ fn celtic_cities_train_scouts_and_settlers_but_no_soldiers() {
         economy::production_blocker(&s, &s.cities[&city], item(Spearman), true).as_deref(),
         Some(REFUSAL)
     );
-    s.setup.rule_experiments.peoples_test = false;
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::CeltsCampHire);
     assert!(can(&s, Spearman));
     assert!(view(&s, CELT).is_none());
     assert_eq!(errors(&s, &[hire(at(10, 8), Spearman)]).len(), 1);
@@ -329,11 +331,14 @@ fn a_camp_appears_on_celtic_land_every_six_turns_away_from_camps_and_rivals() {
     let free = barbarians::land_camp_sites(&close, CELT);
     assert!(free.iter().all(|h| h.distance(at(12, 8)) >= 6));
     assert!(free.len() < barbarians::land_camp_sites(&s, CELT).len());
-    // Off the sixth turn, and with the test off, nothing appears.
+    // Off the sixth turn, and with the rule ablated off, nothing appears.
     s.turn += 1;
     assert!(turn(&s, &[]).0.barbarians.unwrap().camps.is_empty());
     s.turn -= 1;
-    s.setup.rule_experiments.peoples_test = false;
+    s.setup
+        .rule_experiments
+        .faction_rules_off
+        .insert(crate::experiments::FactionRule::CeltsCampHire);
     assert!(turn(&s, &[]).0.barbarians.unwrap().camps.is_empty());
 }
 
@@ -446,7 +451,7 @@ fn a_full_capital_names_itself_when_it_refuses() {
 }
 
 #[test]
-fn a_camp_denies_its_tile_and_costs_no_feeding() {
+fn a_camp_denies_its_tile() {
     let mut s = world();
     let c = at(9, 8);
     let home = s.capital_of(CELT).unwrap().clone();
@@ -454,10 +459,6 @@ fn a_camp_denies_its_tile_and_costs_no_feeding() {
     camp(&mut s, c);
     assert!(economy::denied_by_barbarian(&s, c));
     assert_eq!(home.pos.distance(c), 1);
-    assert_eq!(economy::warband_feed_camps(&s, CELT), 0);
-    assert!(crate::rules::actions::view(&s, CELT).wild.is_none());
-    s.setup.rule_experiments.peoples_test = false;
-    assert_eq!(economy::warband_feed_camps(&s, CELT), 1);
 }
 
 #[test]
@@ -539,5 +540,8 @@ fn one_hire_and_two_raids_break_the_tollgates() {
     assert_eq!(counts(&next), [0, 0]);
     let (next, _) = turn(&s, &[(CELT, vec![hire(c, Spearman)])]);
     assert_eq!(counts(&next), [1, 0]);
-    assert!(crate::goals::switched_off(&s, CELT));
+    assert_eq!(
+        crate::goals::default_rule(Faction::Celts),
+        crate::goals::GoalRule::None
+    );
 }

@@ -503,14 +503,14 @@ describe('the great deed', () => {
     expect(forMission(view)).toBe('Counts toward your mission');
   });
   it('is not listed at all until then, so no row says it is switched off', () => {
-    const asks = missionTrees()!.get('Celts')!.missions.find((m) => m.great_deed !== undefined)!;
-    const celts = (status: MissionStatus): PlayerView => ({ ...stand({ [`${asks.chapter}.${asks.route}`]: [status, { city: home }] }),
-      players: view.players.map((p) => (p.id === 0 ? { ...p, faction: 'Celts' as const } : p)),
-      actions: { ...view.actions!, wild: { blocker: null, sites: [], with_camp: 0, cities: 1 } } });
-    expect(goalRow(celts('available'), [])).toBeNull();
-    expect(goalRow(celts('active'), [])).toMatchObject({ kind: 'CallTheWild' });
+    const asks = missionTrees()!.get('Athens')!.missions.find((m) => m.great_deed !== undefined)!;
+    const athens = (status: MissionStatus): PlayerView => ({ ...stand({ [`${asks.chapter}.${asks.route}`]: [status, { city: home }] }),
+      players: view.players.map((p) => (p.id === 0 ? { ...p, faction: 'Athens' as const } : p)),
+      actions: { ...view.actions!, broadcast: { blocker: null, techs_each: 3, receivers: [1] } } });
+    expect(goalRow(athens('available'), [])).toBeNull();
+    expect(goalRow(athens('active'), [])).toMatchObject({ kind: 'Broadcast' });
     // Nor does the advisor ask for it while the mission's start is refused (#5077).
-    const offered = { ...stand({ [`${asks.chapter}.${asks.route}`]: ['available', { cities: [{ city: home, deeds: asks.deeds.map(() => deed(0, 1)) }] }] }, celts('available')), turn: 30 };
+    const offered = { ...stand({ [`${asks.chapter}.${asks.route}`]: ['available', { cities: [{ city: home, deeds: asks.deeds.map(() => deed(0, 1)) }] }] }, athens('available')), turn: 30 };
     const begin: Order[] = [{ type: 'PursueMission', chapter: asks.chapter, route: asks.route, city: home }], key = `tip:missionDeed:${asks.chapter}-${asks.route}`;
     expect(strategyTip(offered, {}, false, null, begin)?.id).toBe(key);
     expect(strategyTip(offered, {}, false, null, [], null, {}, [], null, undefined, begin)?.id).not.toBe(key);
@@ -529,12 +529,12 @@ describe('what missions replace', () => {
       const events: Event[] = [
         { type: 'TombStarted', player: p, turns: 0 }, { type: 'TombPaused', player: p, turns: 3 } as Event, { type: 'SignalBroadcast', from: p, receivers: [1 - p], techs_each: 3 },
         { type: 'RoadsLaid', owner: p, city: home, at: { q: 0, r: 0 }, linked: 2 } as Event, { type: 'VeteranRetired', player: p, unit: 1, kind: 'Hoplite' as never, city: home, retired: 3, of: 3 },
-        { type: 'VeteranRetired', player: p, unit: 1, kind: 'Hoplite' as never, city: home, retired: 1, of: 3 }, { type: 'WildCalled', player: p, camps: 2 },
+        { type: 'VeteranRetired', player: p, unit: 1, kind: 'Hoplite' as never, city: home, retired: 1, of: 3 },
       ];
       said.push(...formatEvents(events, contextFromViews(view, view)).flatMap((l) => [l.text, ...l.details ?? []]));
       for (const m of momentsForTurn(events, 0, view, view)) said.push(m.title, m.effect, ...m.details);
     }
-    for (const action of [{ action: 'Broadcast' }, { action: 'CallTheWild' }, { action: 'Tomb', build: true }] as const) said.push(describeOrder({ type: 'Action', action }, view));
+    for (const action of [{ action: 'Broadcast' }, { action: 'Tomb', build: true }] as const) said.push(describeOrder({ type: 'Action', action }, view));
     for (const building of ['ImperialDiwan', 'WallsOfConstantinople', 'YamRelayStation', 'Agoge'] as const) {
       const unlock = { tech: 'Currency', item: { kind: 'Building', building } };
       const h = unlockHover({ kind: 'unlock', label: building, item: unlock.item, unlock } as never, 'India') as BuildingHover;

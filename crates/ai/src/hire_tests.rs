@@ -22,7 +22,6 @@ fn celts(gold: i32, sites: &[Hex]) -> PlayerView {
         .city(2, ENEMY, off(24, 12), 4)
         .gold(gold)
         .build();
-    v.rule_experiments.peoples_test = true;
     let site = |at: &Hex| HireSite {
         at: *at,
         capital: false,
@@ -111,16 +110,46 @@ fn its_camps_are_spared_and_a_rival_clears_them() {
     }];
     assert!(planner(&v, 7).hires_at(camp));
     assert!(!arms_a_rival(&v, camp));
+    let mut guards_view = ViewBuilder { view: v.clone() }
+        .unit(
+            52,
+            legatum_core::PlayerId::BARBARIAN,
+            UnitKind::Spearman,
+            camp,
+        )
+        .unit(
+            53,
+            legatum_core::PlayerId::BARBARIAN,
+            UnitKind::Spearman,
+            off(12, 6),
+        )
+        .build();
+    guards_view
+        .barbarian_camps
+        .push(legatum_core::view::BarbarianCampView {
+            pos: off(12, 6),
+            visible: true,
+        });
+    let mut p = planner(&guards_view, 7);
+    p.spare_own_camp_guards();
+    assert_eq!(
+        p.ctx.enemy_units.iter().map(|u| u.id.0).collect::<Vec<_>>(),
+        vec![53],
+        "the hire camp's guard is spared; other camps stay targets"
+    );
     let mut rival = ViewBuilder::new(30, 24)
         .city(1, ME, off(20, 12), 4)
         .city(2, ENEMY, off(5, 5), 4)
         .build();
     let celt = rival.players.iter_mut().find(|p| p.id == ENEMY).unwrap();
     celt.faction = Faction::Celts;
-    assert!(!arms_a_rival(&rival, camp));
-    rival.rule_experiments.peoples_test = true;
     assert!(arms_a_rival(&rival, camp));
     assert!(!arms_a_rival(&rival, off(12, 12)), "too far to hire at");
+    rival
+        .rule_experiments
+        .faction_rules_off
+        .insert(legatum_core::experiments::FactionRule::CeltsCampHire);
+    assert!(!arms_a_rival(&rival, camp));
 }
 
 /// Real games: the AI Celts never end up without an army, and every hire is legal.
@@ -133,7 +162,6 @@ fn the_celts_keep_an_army_by_hiring() {
             p.faction = [Faction::Celts, Faction::Rome, Faction::Athens][i];
             p.team = legatum_core::TeamId(i as u8);
         }
-        setup.rule_experiments.peoples_test = true;
         let mut state = new_game(&setup);
         let mut brains: Vec<_> = (state.players.iter())
             .map(|p| ScriptedBrain::new(p.faction, seed, p.id))
@@ -162,4 +190,31 @@ fn the_celts_keep_an_army_by_hiring() {
             "seed {seed}: {army} soldiers left"
         );
     }
+}
+
+#[test]
+fn conquest_city_with_hire_sites_and_walled_rival_does_not_recurse() {
+    let mut v = ViewBuilder::new(20, 12)
+        .faction(Faction::Celts)
+        .city(1, ME, off(3, 5), 2)
+        .city(2, ENEMY, off(9, 5), 2)
+        .unit(1, ME, UnitKind::Spearman, off(5, 5))
+        .unit(2, ME, UnitKind::Spearman, off(6, 5))
+        .unit(3, ME, UnitKind::Archer, off(6, 6))
+        .build();
+    v.cities.iter_mut().find(|c| c.id.0 == 2).unwrap().walls = true;
+    v.hire = Some(Box::new(HireView {
+        sites: vec![HireSite {
+            at: off(2, 5),
+            capital: false,
+            soldier_at: Some(off(2, 6)),
+        }],
+        soldiers: vec![offer(UnitKind::Spearman, 40)],
+        next_camp: None,
+        upkeep: None,
+    }));
+    let mut p = planner(&v, 7);
+    p.difficulty = legatum_core::AiDifficulty::Normal;
+    p.decisions.conquest_walled_forecast = 1;
+    let _ = p.conquest_city();
 }

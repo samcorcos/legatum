@@ -5,8 +5,7 @@
 // clear cases so an overlong explainer can't slip in unreviewed.
 import { expect, test } from 'vitest';
 import { BUILDING_STATS, CLASS_NOTE, UNIT_STATS, siegeExplained, ARTILLERY_HEADLINE } from '../data';
-import { FACTION_SHEETS, sheetPairs } from '../factionSheets';
-import type { Faction } from '../types';
+import { FACTION_SHEETS } from '../factionSheets';
 
 /** Most words a card, sheet row or tip may hold. */
 const MAX_WORDS = 25;
@@ -19,8 +18,7 @@ const sentences = (s: string) => (s.match(/[.!?](?:\s|$)/g) ?? []).length;
 function explainers(): [string, string][] {
   const out: [string, string][] = [];
   for (const [faction, sheet] of Object.entries(FACTION_SHEETS)) {
-    // With the test rules on, the rows they add or change too.
-    [...sheet.pairs, ...sheetPairs(faction as Faction, { peoples_test: true })].forEach((p, i) => {
+    sheet.pairs.forEach((p, i) => {
       if (p.strength) out.push([`${faction} sheet row ${i + 1} strength`, p.strength]);
       if (p.price) out.push([`${faction} sheet row ${i + 1} price`, p.price]);
     });

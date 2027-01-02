@@ -1,7 +1,7 @@
-//! A test rule for Byzantium (#5298), off by default: every other city sends half its Production
-//! and half its spare Food to the capital, and the capital works land
-//! up to 5 tiles away. `food::Plan` splits Food and [`production`] splits
-//! Production, for the turn and for every forecast of it.
+//! Byzantium's capital supply (#5298, standard in every game since #5343): every other city sends
+//! half its Production and half its spare Food to the capital, and the capital works land up to
+//! 5 tiles away. `food::Plan` splits Food and [`production`] splits Production, for the turn and
+//! for every forecast of it.
 use crate::food::Flow;
 use crate::state::{City, GameState};
 use crate::types::{CityId, Faction, PlayerId, Yields};
@@ -24,7 +24,7 @@ pub fn reach(
     is_capital: bool,
     faction: impl FnOnce() -> Faction,
 ) -> i32 {
-    if rules.peoples_test && is_capital && applies(rules, faction()) {
+    if is_capital && applies(rules, faction()) {
         CAPITAL_REACH
     } else {
         crate::data::CITY_WORK_RADIUS
@@ -49,7 +49,8 @@ pub fn reach_in_view(view: &PlayerView, city: &CityView) -> i32 {
 
 /// Whether the rule is in this game for `faction`.
 pub fn applies(rules: &crate::experiments::RuleExperiments, faction: Faction) -> bool {
-    rules.peoples_test && faction == Faction::Byzantium
+    faction == Faction::Byzantium
+        && !rules.rule_off(crate::experiments::FactionRule::ByzantiumCapitalSupply)
 }
 
 fn works(state: &GameState, c: &City) -> bool {

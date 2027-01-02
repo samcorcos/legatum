@@ -1,18 +1,14 @@
 //! Core's strength totals for a visible unit, less what its owner's easier AI level takes from its
 //! base strength (`legatum_core::handicap`). The view shows both, so this reads public facts only.
 
-use legatum_core::experiments::{FactionRuleSet, RuleExperiments};
+use legatum_core::experiments::FactionRuleSet;
 use legatum_core::handicap::{cut_strength, strength_change};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{Faction, Terrain, combat, data};
 
-/// Whether the new rules for peoples are on. Rules a simulation switches off are not read.
-pub(crate) fn rules(view: &PlayerView) -> FactionRuleSet {
-    RuleExperiments {
-        peoples_test: view.rule_experiments.peoples_test,
-        ..Default::default()
-    }
-    .fighting_rules()
+/// Faction rules for visible-unit strength estimates (ablation switches are not read).
+pub(crate) fn rules(_view: &PlayerView) -> FactionRuleSet {
+    FactionRuleSet::EMPTY
 }
 
 fn change(faction: Faction, u: &UnitView, shooting: bool) -> i32 {
@@ -68,15 +64,14 @@ mod tests {
     use legatum_core::{Hex, UnitKind};
 
     #[test]
-    fn a_russian_soldier_counts_at_its_strength_under_this_games_rules() {
-        let mut view = ViewBuilder::new(20, 20)
+    fn a_russian_soldier_counts_at_its_conscription_strength() {
+        let view = ViewBuilder::new(20, 20)
             .faction(Faction::Russia)
             .unit(1, ME, UnitKind::Spearman, Hex::from_offset(5, 5))
             .build();
-        let strength =
-            |view: &PlayerView| attack_total(view, Faction::Russia, &view.units[0], data::UNIT_HP);
-        assert_eq!(strength(&view), 18);
-        view.rule_experiments.peoples_test = true;
-        assert_eq!(strength(&view), 16);
+        assert_eq!(
+            attack_total(&view, Faction::Russia, &view.units[0], data::UNIT_HP),
+            16
+        );
     }
 }

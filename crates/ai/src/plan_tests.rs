@@ -439,6 +439,10 @@ fn normal_goes_to_war_against_a_rival_counting_down_to_victory() {
 #[test]
 fn normal_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
     let mut state = early_game(715);
+    // Clear the Celts' starting barbarian camp so its guard does not chase the test's spotter
+    // Scout out of sight of the leader's capital.
+    state.barbarians = None;
+    state.units.retain(|_, u| !u.owner.is_barbarian());
     let rival = state.player(RIVAL).team;
     let capital = state.cities_of(RIVAL).next().expect("rival capital").pos;
     let open = |state: &GameState, h: Hex| {
@@ -512,9 +516,11 @@ fn normal_contains_a_runaway_leader_before_its_hold_and_marches_on_it() {
     let closer = orders
         .iter()
         .filter(|o| match o {
-            Order::MoveUnit { unit, to } => state.units.get(unit).is_some_and(|u| {
-                u.kind == UnitKind::Spearman && to.distance(capital) < u.pos.distance(capital)
-            }),
+            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
+                state.units.get(unit).is_some_and(|u| {
+                    u.kind == UnitKind::Spearman && to.distance(capital) < u.pos.distance(capital)
+                })
+            }
             _ => false,
         })
         .count();

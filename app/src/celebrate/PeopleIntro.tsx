@@ -94,7 +94,7 @@ export function PeopleIntro() {
   </div>;
   const info = FACTION_INFO[faction];
   const sheet = FACTION_SHEETS[faction];
-  const rows = sheetPairs(faction, view.rule_experiments).filter((p) => !p.onCard);
+  const rows = sheetPairs(faction).filter((p) => !p.onCard);
   const tree = missionTree(faction);
   const art = eraArt(0);
   const reduced = motionOff || !animationsOn;

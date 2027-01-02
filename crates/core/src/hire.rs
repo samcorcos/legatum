@@ -1,6 +1,5 @@
-//! Celtic soldiers for hire (#5295), part of the peoples test
-//! (`RuleExperiments::peoples_test`, off by default). Celtic cities can't train or buy land
-//! soldiers ([`refuses`]). They hire them with Gold at a barbarian camp
+//! Celtic soldiers for hire (#5295, standard in every game since #5343). Celtic cities can't train
+//! or buy land soldiers ([`refuses`]). They hire them with Gold at a barbarian camp
 //! (`Order::HireUnit { camp, kind: unit }`).
 //!
 //! - Which camps: a camp on the empire's land or within [`HIRE_RANGE`] tiles of one of its
@@ -35,7 +34,7 @@ pub fn is_soldier(unit: UnitKind) -> bool {
 
 /// Whether this people hires its soldiers.
 pub fn hires(rules: crate::experiments::RuleExperiments, faction: Faction) -> bool {
-    rules.peoples_test && faction == Faction::Celts
+    faction == Faction::Celts && !rules.rule_off(crate::experiments::FactionRule::CeltsCampHire)
 }
 
 /// Whether `p` hires its soldiers.

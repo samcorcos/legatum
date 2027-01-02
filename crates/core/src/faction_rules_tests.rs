@@ -829,7 +829,6 @@ fn every_goal_switch_closes_its_great_deed() {
             FactionRule::GermanyGoal,
             GoalRule::Factories,
         ),
-        (Faction::Celts, FactionRule::CeltsGoal, GoalRule::Wild),
         (Faction::Mongols, FactionRule::MongolsGoal, GoalRule::Hall),
         (Faction::Sparta, FactionRule::SpartaGoal, GoalRule::Retire),
         (
@@ -865,11 +864,6 @@ fn goal_actions_refuse_while_their_goal_is_off() {
     let s = blocked(Faction::Athens, FactionRule::AthensGoal);
     assert_eq!(
         actions::broadcast_blocker(&s, P0).as_deref(),
-        Some(crate::goals::SWITCHED_OFF)
-    );
-    let s = blocked(Faction::Celts, FactionRule::CeltsGoal);
-    assert_eq!(
-        actions::wild_blocker(&s, P0).as_deref(),
         Some(crate::goals::SWITCHED_OFF)
     );
     let mut s = blocked(Faction::Sparta, FactionRule::SpartaGoal);

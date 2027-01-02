@@ -4,6 +4,8 @@ Part of the Legatum rules reference (index: `index.md`). Answers: How did save c
 Entries written before 2026-12-31 use the old AI level names: Hard is today's Normal, Normal is Easy, and Easy is Very Easy.
 Moved verbatim from `game-rules.md` on 2026-11-22, in the original order; the original section headings are kept inside.
 
+**Byzantium, Russia and the Celts: new rules are standard (2027-01-02, #5343).** The setup switch `RuleExperiments::peoples_test` is removed. Byzantium's capital supply and 5-tile capital reach (`FactionRule::ByzantiumCapitalSupply`), Russia's 25% land-soldier cost, −20% strength penalty and Conscript replacing Musketman (`FactionRule::RussiaConscript`; Cossack removed), and the Celts hiring land soldiers at barbarian camps (`FactionRule::CeltsCampHire`; Feed the warbands and `Action::CallTheWild` / `Event::WildCalled` / `Player::wild_called_turn` removed) are now standard in every game. See `factions.md`, `cities-and-production.md`, and `barbarians.md`.
+
 **Celts hire at camps, a test (2027-01-02, #5295).** Off by default (`RuleExperiments::peoples_test`). Adds `Order::HireUnit` and `Event::SoldierHired`. The save format is unchanged. See `barbarians.md`.
 
 **A barbarian camp every 6 turns (2027-01-01, #5302).** The limit on the number of camps and the larger first wave are gone. The save format is unchanged. See `barbarians.md`.

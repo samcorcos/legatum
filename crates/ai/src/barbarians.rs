@@ -36,16 +36,6 @@ impl Planner<'_> {
     /// safe route. Against a guarded camp, a ranged unit shoots the guard; otherwise two units
     /// close in when their strength beats the guard's, so the usual attack pass can take it.
     pub(crate) fn clear_barbarian_camps(&mut self, army: &[&UnitView]) {
-        let keep_own = self.keeps_own_camps();
-        let mut own_left: std::collections::BTreeMap<legatum_core::CityId, usize> =
-            std::collections::BTreeMap::new();
-        if keep_own {
-            for c in &self.view().barbarian_camps {
-                if let Some(city) = self.territory_city(c.pos) {
-                    *own_left.entry(city).or_default() += 1;
-                }
-            }
-        }
         let rome_barb_hunter = self.faction == Faction::Rome && self.rome_wants_more_cities();
         let rome_camp_cities = self.rome_camp_cities_on();
         let mut camps: Vec<(bool, bool, i32, Hex, bool)> = self
@@ -74,12 +64,6 @@ impl Planner<'_> {
             }
             let denial = !not_denial;
             let legal_city = !not_legal_city;
-            if keep_own && let Some(city) = self.territory_city(pos) {
-                match own_left.get_mut(&city) {
-                    Some(n) if *n > 1 => *n -= 1,
-                    _ => continue,
-                }
-            }
             if self.mil_dest.contains(&pos) {
                 continue;
             }
@@ -215,18 +199,6 @@ impl Planner<'_> {
         }
     }
 
-    /// A Celts that wants its Wild keeps one camp in every city (`wild_wanted`) and clears only
-    /// the doubles; rivals go farther, and first, for the camps of a Celts that scores them.
-    /// Gene `celts_playbook` part 2: Easy Celts keep camps in their land all game; Normal Celts
-    /// pay `Feed the warbands` (6 Gold/turn per camp within 3 tiles, rules 101) so they only
-    /// keep own camps once the Wild window is open or the goal is actively held.
-    fn keeps_own_camps(&self) -> bool {
-        let goal_held = self.view().faction_goal.as_ref().is_some_and(|g| g.done);
-        self.wild_wanted()
-            || (self.celts_playbook(crate::celts_playbook::WILD)
-                && (!self.normal_defense() || goal_held))
-    }
-
     /// Send one spare unit for each visible captive Settler near our cities that stands
     /// unguarded and out of enemy reach, on a camp or not. Runs before the campaign gathers
     /// loose soldiers, or the rescuer is called away halfway. Committed troops and units
@@ -243,10 +215,7 @@ impl Planner<'_> {
         captives.sort();
         captives.dedup();
         for (_, pos) in captives {
-            let kept_camp = self.hires_at(pos)
-                || self.keeps_own_camps()
-                    && self.view().barbarian_camps.iter().any(|c| c.pos == pos)
-                    && self.territory_city(pos).is_some();
+            let kept_camp = self.hires_at(pos);
             let guarded = self
                 .ctx
                 .enemy_units

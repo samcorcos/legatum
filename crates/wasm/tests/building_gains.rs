@@ -66,18 +66,21 @@ fn load(save: &[u8]) -> GameState {
     session.state.clone()
 }
 
-fn food(food: i32) -> Yields {
-    Yields::new(food, 0, 0, 0)
-}
-
-/// With nothing being built, before Science is converted and roads share Food: what a row's number counts.
+/// With nothing being built, before Science is converted and roads or capital supply share yields:
+/// what a row's number counts.
 fn idle(d: &CityDetail) -> Yields {
     let y = d.idle_yields.as_ref().unwrap();
     let conversion = y.sources.iter().find(|s| s.conversion);
-    y.total - conversion.map_or(Yields::ZERO, |s| s.yields) - food(d.shared_food)
+    let supply_prod = d.capital_supply.as_ref().map_or(0, |s| {
+        s.from.iter().map(|f| f.production).sum::<i32>() - s.to.map_or(0, |t| t.production)
+    });
+    y.total
+        - conversion.map_or(Yields::ZERO, |s| s.yields)
+        - Yields::new(d.shared_food, supply_prod, 0, 0)
 }
 
-/// What the city makes with its build going on, less what a project or a governor makes of it.
+/// What the city makes with its build going on, less what a project, a governor, roads or capital
+/// supply make of it.
 fn working(d: &CityDetail) -> Yields {
     let egypt = d
         .yields
@@ -97,7 +100,11 @@ fn working(d: &CityDetail) -> Yields {
         .iter()
         .any(|p| l.starts_with(p))
             || (egypt && l.starts_with("Recursive AI ("));
-        if !made_from_production && !l.ends_with(" by road") {
+        let shared = l.ends_with(" by road")
+            || l.starts_with("Sent to ")
+            || l.starts_with("Sent from ")
+            || l == "Road bonus on Food sent here";
+        if !made_from_production && !shared {
             sum += s.yields;
         }
     }

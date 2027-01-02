@@ -2228,6 +2228,9 @@ pub(crate) type WalkTurnMemo = RefCell<
 
 pub(crate) struct Planner<'a> {
     pub conquest_city: std::cell::OnceCell<Option<legatum_core::CityId>>,
+    /// Guard against re-entering `conquest_city` while `choose_conquest_city` evaluates a siege
+    /// forecast (which reads `ordinary_gold_reserve` -> `hire_reserve` -> `uncapped_army`).
+    pub(crate) evaluating_conquest_city: std::cell::Cell<bool>,
     /// Incoming Call-to-Arms replies displaced by a same-turn `DeclareWar` or standing coalition
     /// launch in `reconcile_call_orders`, restored if `win_plan::refine_turn` or `leave_first`
     /// later removes that declaration.
@@ -2591,6 +2594,7 @@ impl<'a> Planner<'a> {
     ) -> Self {
         Self {
             conquest_city: Default::default(),
+            evaluating_conquest_city: std::cell::Cell::new(false),
             displaced_call_replies: Vec::new(),
             allied_aid_served: None,
             allied_route_budget: Default::default(),

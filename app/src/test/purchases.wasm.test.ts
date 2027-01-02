@@ -386,7 +386,7 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     expect(core.view(0).research.queue).toEqual([]);
   });
 
-  it.each(FACTIONS.filter((f) => f !== 'Egypt' && f !== 'Inca'))('Inheritance purchases and infantry upgrades retain %s', (faction) => {
+  it.each(FACTIONS.filter((f) => f !== 'Egypt' && f !== 'Inca' && f !== 'Celts'))('Inheritance purchases and infantry upgrades retain %s', (faction) => {
     const { s, a, b } = fixture();
     s.players[0].faction = faction;
     // Keep the unit line at Musketman while retaining the Research Lab unlocks.
@@ -395,8 +395,8 @@ describe.skipIf(!available)('WASM purchase behavior', () => {
     a.buildings = ['University'];
     a.producing = null;
     b.producing = null;
-    // The Research Lab costs 10 Oil, the Pikeman’s upgrade 10 Niter, and the Musketman 10 for the build and 10 for the one bought beside it.
-    s.players[0].stock = { Niter: 30, Oil: 10 };
+    // The Research Lab costs 10 Oil, the Pikeman’s upgrade 10 Niter, and the Musketman 10 for the build and 10 for the one bought beside it (Russia’s Conscript trains two at a time, so 20 each).
+    s.players[0].stock = { Niter: faction === 'Russia' ? 50 : 30, Oil: 10 };
     const infantry = spawnUnit(s, 0, 'Pikeman', b.pos, false);
     const coreItem = { kind: 'Building', building: 'ResearchLab' } as const;
     const assault = { kind: 'Unit', unit: 'Musketman' } as const;

@@ -469,9 +469,6 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
             "Own at least {} cities and have a Ruhr Foundry in every city {subject} own",
             data::GERMANY_GOAL_CITIES
         ),
-        goals::GoalRule::Wild => {
-            format!("Raise the Warbands: a warband camp on the land of every city {subject} own")
-        }
         goals::GoalRule::Retire => format!(
             "Retire {} veterans (level {} or higher) in a city with an Agoge",
             goals::SPARTA_RETIRE_COUNT,
@@ -499,6 +496,9 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
             "Make {} more Food a turn than {own} cities and army eat",
             goals::INCA_GRANARIES_NET_FOOD
         ),
+        goals::GoalRule::None if faction == Faction::Celts => {
+            "Hire a soldier at a barbarian camp".into()
+        }
         goals::GoalRule::None => String::new(),
     }
 }

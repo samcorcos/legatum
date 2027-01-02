@@ -25,7 +25,6 @@ pub mod buy_trace;
 mod byzantium;
 mod campaign;
 mod capitals;
-mod celts_playbook;
 mod civilians;
 mod composition;
 mod cover_fallen;
@@ -435,12 +434,17 @@ pub trait Brain: Send {
 /// Closed borders override routine jobs, including a planner's choice to
 /// disband a trapped unit to start a War. Never spend a unit on withdrawal.
 pub(crate) fn plan_exits(view: &PlayerView, orders: &mut Vec<Order>) {
-    for (unit, plan) in legatum_core::rules::movement::exit_plans(view) {
+    let plans = legatum_core::rules::movement::exit_plans(view);
+    for &unit in plans.keys() {
         orders.retain(|o| legatum_core::rules::units::order_unit(o) != Some(unit));
+    }
+    let mut added = Vec::new();
+    for (unit, plan) in plans {
         if !plan.keep_route
             && let Some(&to) = plan.path.last()
         {
             let path = plan.path;
+            added.push(unit);
             orders.push(Order::MoveUnitPath {
                 unit,
                 to,
@@ -448,6 +452,53 @@ pub(crate) fn plan_exits(view: &PlayerView, orders: &mut Vec<Order>) {
                 stop_on_block: true,
             });
         }
+    }
+    // `exit_plans` assumes an outside friend with a stored `goto` will keep walking, but an
+    // explicit non-move order in `orders` overrides that and would make core's `check_exit` reject
+    // a landing on its tile. Drop any added exit `MoveUnitPath` whose landing holds a friend that
+    // `orders` stops from leaving (repeating to fixpoint for columns).
+    let mut dropped = std::collections::BTreeSet::new();
+    loop {
+        let mut drop = std::collections::BTreeSet::new();
+        for &id in &added {
+            let Some(u) = view.units.iter().find(|u| u.id == id) else {
+                continue;
+            };
+            let Some(Order::MoveUnitPath { to, .. }) = orders
+                .iter()
+                .find(|o| legatum_core::rules::units::order_unit(o) == Some(id))
+            else {
+                continue;
+            };
+            let blocked = view.units.iter().any(|other| {
+                other.id != u.id
+                    && other.owner == view.me
+                    && other.military == u.military
+                    && other.pos == *to
+                    && (dropped.contains(&other.id)
+                        || match orders
+                            .iter()
+                            .find(|o| legatum_core::rules::units::order_unit(o) == Some(other.id))
+                        {
+                            Some(
+                                Order::MoveUnit { to: d, .. } | Order::MoveUnitPath { to: d, .. },
+                            ) => *d == other.pos,
+                            Some(_) => true,
+                            None => false,
+                        })
+            });
+            if blocked {
+                drop.insert(id);
+            }
+        }
+        if drop.is_empty() {
+            break;
+        }
+        orders.retain(|o| {
+            legatum_core::rules::units::order_unit(o).is_none_or(|id| !drop.contains(&id))
+        });
+        added.retain(|id| !drop.contains(id));
+        dropped.extend(drop);
     }
 }
 

@@ -10,9 +10,6 @@ use std::collections::BTreeSet;
 pub(crate) const GREAT_DEED_WEIGHT: u32 = 2;
 const BROADCAST_LATE_PERCENT: u32 = 85;
 const RETIRE_LATE_PERCENT: u32 = 55;
-const WILD_LATE_PERCENT: u32 = 70;
-const WILD_EXPANSION_PERCENT: u32 = 55;
-const WILD_PLAYBOOK_SLACK: u32 = 1;
 
 /// Turn ends a team must stay at its VP target to win (`data::VP_HOLD_TURNS`).
 pub(crate) fn hold_turns(_view: &PlayerView) -> u32 {
@@ -201,88 +198,6 @@ fn retire_units(
     chosen
 }
 
-/// Celts' Raise the Warbands window: the deed reaches the target with time to hold, or late game.
-pub(crate) fn wild_window(
-    view: &PlayerView,
-    decisions: &crate::DecisionParams,
-    normal: bool,
-) -> bool {
-    if view.actions.wild.is_none() {
-        return false;
-    }
-    let Some((vp, target)) = standing(view) else {
-        return false;
-    };
-    let gain = GREAT_DEED_WEIGHT;
-    let held = view.faction_goal.as_ref().is_some_and(|g| g.done);
-    let base = vp.saturating_sub(if held { gain } else { 0 });
-    if crate::missions::great_deed_finishes(view) {
-        return true;
-    }
-    if base >= target {
-        return false;
-    }
-    let time_to_hold = if normal {
-        hold_fits_limit(view)
-    } else {
-        view.turn + hold_turns(view) <= last_turn(view)
-    };
-    if crate::celts_playbook::playbook(view, decisions.celts_playbook, crate::celts_playbook::WILD)
-    {
-        let slack = if normal { 0 } else { WILD_PLAYBOOK_SLACK };
-        return (base + gain + slack >= target && time_to_hold)
-            || is_late(view, decisions.celts_wild_late as u32);
-    }
-    (base + gain >= target && time_to_hold) || is_late(view, WILD_LATE_PERCENT)
-}
-
-/// Celts call Wild once expansion is done (founding later breaks the goal until next call).
-fn wild_now(view: &PlayerView, decisions: &crate::DecisionParams, normal: bool) -> bool {
-    let Some(w) = &view.actions.wild else {
-        return false;
-    };
-    if view.faction_of(view.me) != Faction::Celts
-        || w.blocker.is_some()
-        || w.with_camp >= w.cities
-        || !wild_window(view, decisions, normal)
-    {
-        return false;
-    }
-    if crate::celts_playbook::playbook(view, decisions.celts_playbook, crate::celts_playbook::WILD)
-    {
-        return w.with_camp + w.sites.len() as i32 >= w.cities;
-    }
-    // A call that can't give every city a camp would only add raiders: wait until each has room.
-    (w.sites.len() as i32) >= w.cities
-        && (is_late(view, WILD_EXPANSION_PERCENT) || expansion_done(view))
-}
-
-fn expansion_done(view: &PlayerView) -> bool {
-    let settler = legatum_core::ProductionItem::Unit {
-        unit: legatum_core::UnitKind::Settler,
-    };
-    if view
-        .units
-        .iter()
-        .any(|u| u.owner == view.me && u.kind == legatum_core::UnitKind::Settler)
-        || view.cities.iter().filter(|c| c.owner == view.me).any(|c| {
-            c.detail.as_ref().is_some_and(|d| {
-                d.producing == Some(settler) || d.production_queue.contains(&settler)
-            })
-        })
-    {
-        return false;
-    }
-    let faction = view.faction_of(view.me);
-    !crate::scripted::Planner::new(
-        view,
-        crate::Knobs::for_faction(faction),
-        faction,
-        u64::from(view.turn),
-    )
-    .expansion_room()
-}
-
 /// The free-technology picks of a received broadcast: the best-valued technologies the empire
 /// can take now, following up with the ones its picks unlock. `value` is the AI's research
 /// valuation of a technology.
@@ -323,17 +238,7 @@ pub(crate) fn pick_free_techs(
     picks
 }
 
-/// The planned `orders` with this turn's goal actions added.
-#[cfg(test)]
-pub fn with_goal_actions(
-    view: &PlayerView,
-    orders: &mut Vec<Order>,
-    decisions: &crate::DecisionParams,
-) {
-    with_goal_actions_for_difficulty(view, orders, decisions, false, &BTreeSet::new());
-}
-
-/// Like `with_goal_actions`, applying Normal-only goal guardrails (such as Normal Egypt's Royal
+/// Applying Normal-only goal guardrails (such as Normal Egypt's Royal
 /// Tomb readiness checks) when `normal` is true while leaving Very Easy/Easy unchanged, and skipping
 /// any unit in `protected_units` (e.g. Sparta's `RetireVeteran`).
 pub fn with_goal_actions_for_difficulty(
@@ -362,7 +267,7 @@ pub fn goal_actions_normal(view: &PlayerView) -> Vec<Order> {
 
 fn goal_actions_inner(
     view: &PlayerView,
-    decisions: &crate::DecisionParams,
+    _decisions: &crate::DecisionParams,
     normal: bool,
     protected_units: &BTreeSet<UnitId>,
 ) -> Vec<Order> {
@@ -390,9 +295,6 @@ fn goal_actions_inner(
     for unit in retire_units(view, normal, protected_units) {
         push(Action::RetireVeteran { unit });
     }
-    if wild_now(view, decisions, normal) {
-        push(Action::CallTheWild);
-    }
     // Egypt's royal tomb: start, pause or resume the work (`goal_tomb.rs`).
     if let Some(action) = crate::goal_tomb::tomb_action(view, normal) {
         push(action);
@@ -408,74 +310,7 @@ mod tests {
     use legatum_core::orders::Action;
     use legatum_core::rules::actions::{BroadcastView, FreeTechsView};
     use legatum_core::view::TeamStanding;
-    use legatum_core::{CityId, PlayerId, TeamId};
-
-    #[test]
-    fn shipped_search_brain_applies_normal_celts_wild_recall_and_closer_timing() {
-        use crate::Brain;
-        use legatum_core::rules::actions::{WildSiteView, WildView};
-        let celts_view = |turn: u32, vp: u32, target: u32, with_camp: i32| {
-            let mut v = ViewBuilder::new(30, 20)
-                .faction(Faction::Celts)
-                .city(1, ME, off(3, 3), 4)
-                .city(2, ME, off(12, 3), 4)
-                .build();
-            crate::fixture::begin_great_deed(&mut v);
-            v.turn = turn;
-            v.turn_limit = None;
-            v.standings = vec![TeamStanding {
-                team: TeamId(0),
-                members: vec![ME],
-                vp,
-                target,
-                victory_hold: None,
-                fought: true,
-            }]
-            .into();
-            let sites = [
-                WildSiteView {
-                    city: CityId(1),
-                    at: off(4, 3),
-                },
-                WildSiteView {
-                    city: CityId(2),
-                    at: off(13, 3),
-                },
-            ]
-            .into_iter()
-            .take((2 - with_camp).max(0) as usize)
-            .collect();
-            v.actions.wild = Some(WildView {
-                blocker: None,
-                sites,
-                with_camp,
-                cities: 2,
-                called_turn: (with_camp > 0).then_some(turn.saturating_sub(15)),
-            });
-            v
-        };
-        let calls_wild = |v: &PlayerView| {
-            let mut brain = crate::search::SearchBrain::new(
-                crate::ScriptedBrain::with_difficulty(
-                    Faction::Celts,
-                    42,
-                    ME,
-                    legatum_core::AiDifficulty::Normal,
-                ),
-                crate::search::SearchConfig::experimental_full(),
-            );
-            brain.orders(v).contains(&Order::Action {
-                action: Action::CallTheWild,
-            })
-        };
-        // Non-closing Wild holds at T210 (70%) and at 7/10 VP (slack=0), firing at T285 (95%).
-        assert!(!calls_wild(&celts_view(210, 5, 10, 1)));
-        assert!(!calls_wild(&celts_view(180, 7, 10, 1)));
-        assert!(calls_wild(&celts_view(285, 5, 10, 1)));
-        // Closing Wild (8/10 -> 10/10) fires immediately even with an existing sack/rite camp
-        // (`with_camp = 1`, `sites.len() = 1 < cities = 2`), which previously stalled in SearchBrain.
-        assert!(calls_wild(&celts_view(180, 8, 10, 1)));
-    }
+    use legatum_core::{PlayerId, TeamId};
 
     fn standing(vp: u32, target: u32) -> Vec<TeamStanding> {
         vec![TeamStanding {

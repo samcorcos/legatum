@@ -12,7 +12,7 @@ export type RaceTurn = 276 | 283 | 285;
 /** The seats with a city under attack: the Celts on turn 276, the Mongols and India on 283, Sparta on 285, Athens on both. */
 export const SEAT = { sparta: 1, mongols: 2, celts: 4, athens: 6, india: 7 } as const;
 /** The player's own people and missions, staged for the layouts of the missions card. The empire that had this people takes the player's. */
-export interface Own { faction: string; missions: Record<number, MissionRecord>; wildCalled?: number }
+export interface Own { faction: string; missions: Record<number, MissionRecord> }
 
 export function raceSave(turn: RaceTurn, seat: number, own?: Own): string {
   const file = JSON.parse(readSaveFile(`sim-9233-race-t${turn}.current.legatum.gz`)) as { game: string };
@@ -42,7 +42,6 @@ export function raceSave(turn: RaceTurn, seat: number, own?: Own): string {
       next = next.slice(0, at) + JSON.stringify(own.missions) + next.slice(at + objectAt(next, at).length);
       // The deed these missions ask for is still to do.
       next = next.replace('"faction_goal_done":true', '"faction_goal_done":false');
-      if (own.wildCalled) next = next.replace('"missions":', `"wild_called_turn":${own.wildCalled},"missions":`);
     }
     return next;
   });

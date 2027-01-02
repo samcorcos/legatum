@@ -4,7 +4,7 @@ import { edgeNow, edgeOfPlan } from './edgeOfSight';
 import { chooseMap, mapFailed, previewEnabled, useMapDisplay } from '../platform/mapDisplay';
 import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
-import { retirePreview, wildPreview } from '../goalActions';
+import { retirePreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useLossesShown } from '../celebrate/LossesCard';
 import { useOpeningFilmUp } from '../celebrate/openingFilm';
@@ -775,8 +775,7 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
     for (const id of [...ribbonWait.current]) if (!here.has(id)) ribbonWait.current.delete(id);
     ribbonLast.current = { seat, units: view.units };
   }
-  // A great deed, while it is weighed or ordered: the warbands' cities and camps. A veteran's retirement marks the valid Agoge cities (below).
-  const wildOpen = useGame((s) => s.goalDialog === 'CallTheWild' || !!(s.orders[s.seat] ?? []).find((o) => o.type === 'Action' && o.action.action === 'CallTheWild'));
+  // A veteran's retirement marks the valid Agoge cities (below).
   const retireWeighing = useGame((s) => s.goalDialog === 'RetireVeteran');
 
   const readOnly = useGame(isReadOnlyObserver);
@@ -787,10 +786,9 @@ export function MapCanvas({ inspectRequest }: { inspectRequest?: Hex | null }) {
   const ownSel = selUnit && view && !view.finished && !readOnly && selUnit.owner === view.me ? selUnit : null;
   const goalPreview = useMemo(() => {
     if (!view || view.finished) return null;
-    if (selection?.kind === 'camp') { const at = hireSiteAt(view, campHex(view, selection.id))?.soldier_at; return at ? { cities: [], camps: [], places: [at] } : null; }
-    if (wildOpen) return wildPreview(view);
+    if (selection?.kind === 'camp') { const at = hireSiteAt(view, campHex(view, selection.id))?.soldier_at; return at ? { cities: [], places: [at] } : null; }
     return retirePreview(view, ownSel, retireWeighing);
-  }, [wildOpen, retireWeighing, view, ownSel, selection]);
+  }, [retireWeighing, view, ownSel, selection]);
   const mapLens = useMapLens(view, ownSel, seat, orders);
   const { lens, overlays, scoreUnit, siteAt, lensTiles, overlayTiles, pinning, pins, pinAt } = mapLens;
   const cityPins = useMemo(() => view ? pins.map((hex) => ({ hex, blocked: pinBlocked(view, hex) })) : [], [view, pins]);

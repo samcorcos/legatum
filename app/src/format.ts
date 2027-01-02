@@ -1964,14 +1964,6 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         tone: 'good',
       });
     }
-    case 'WildCalled':
-      return line('victory', e.player === ctx.me || ctx.team.includes(e.player)
-        ? `${e.player === ctx.me ? 'You' : who(ctx, e.player)} called the warbands: ${e.camps} wild ${e.camps === 1 ? 'camp now stands' : 'camps now stand'} in ${e.camps === 1 ? 'your territory' : 'your cities'}`
-        : `${who(ctx, e.player)} called the warbands: ${e.camps} wild ${e.camps === 1 ? 'camp now stands' : 'camps now stand'} in its land. Clearing one pays the usual Gold`, {
-        players: [e.player],
-        weight: 2,
-        tone: e.player === ctx.me || ctx.team.includes(e.player) ? 'good' : 'neutral',
-      });
     case 'FreeTechsChosen':
       return line('science', `${who(ctx, e.player)} chose ${e.techs.length} free ${e.techs.length === 1 ? 'technology' : 'technologies'}: ${e.techs.map((t) => techName(t, ctx.industry)).join(', ')}${e.from !== null ? ` (from ${possessiveOf(who(ctx, e.from))} broadcast)` : ''}`, {
         players: [e.player],

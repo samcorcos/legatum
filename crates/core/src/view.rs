@@ -1648,10 +1648,6 @@ pub struct PlayerPublic {
     pub power: i32,
     #[serde(default)]
     pub lead_percent: i32,
-    /// The turn this Celtic empire last raised the warbands (public: `Event::WildCalled`); the
-    /// next call waits `goals::WILD_COOLDOWN_TURNS` after it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub wild_called_turn: Option<u32>,
     /// This seat has not met the empire, so its people is a placeholder. Set in a view a brain plans from, where the
     /// numbers are guesses (`unmet::hide_unmet`), and in one sent to an online guest (`guest::hide_unmet_for_guest`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -3131,7 +3127,6 @@ pub fn public_view(state: &GameState) -> PublicView {
                 science,
                 power: scoring::power(state, p.id),
                 lead_percent: scoring::lead_percent(state, p.id),
-                wild_called_turn: p.wild_called_turn,
                 unmet: false,
                 wears: None,
             }
@@ -3229,7 +3224,6 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
                     science: 0,
                     power: 0,
                     lead_percent: 0,
-                    wild_called_turn: p.wild_called_turn,
                     unmet: false,
                     wears: None,
                 }
