@@ -267,4 +267,38 @@ it('mixed attack preview on a guarded camp shows who enters first and what clear
   const indiaHorseFc = india.client.forecast(0, india.horse.id, india.campAt, 'Melee')!;
   render(<ForecastCard forecast={indiaHorseFc} ranged={false} view={india.view} unit={india.horse} target={india.campAt} combined={indiaCombined} />);
   expect(screen.getByTestId('forecast-combined-camp-entry').textContent).toMatch(/^This Horseman moves in first and clears the camp for 50\s*Gold\.$/);
+  cleanup();
+
+  // Earlier melee attacker dies killing the guard while a later unit arrives in round 2: entrant is null, so no camp-entry line is shown.
+  const mutualFx = bombardFixture();
+  mutualFx.fixture.setup.players[0].faction = 'Rome';
+  mutualFx.fixture.players[0].faction = 'Rome';
+  const mutualScout = mutualFx.fixture.units.find((u) => u.id === mutualFx.campArcher)!;
+  mutualScout.kind = 'Scout';
+  mutualScout.pos = neighbors(mutualFx.campAt)[0];
+  mutualScout.hp = 1;
+  const lateHorse = spawnUnit(mutualFx.fixture, 0, 'Horseman', neighbors(neighbors(mutualFx.campAt)[3])[3], false);
+  const weakGuard = spawnUnit(mutualFx.fixture, BARBARIAN, 'Spearman', mutualFx.campAt, false);
+  weakGuard.hp = 10;
+  mutualFx.fixture.barbarians!.camps[0].guard = weakGuard.id;
+  refreshVision(mutualFx.fixture);
+  const mutualClient = new FixtureClient();
+  mutualClient.load(coreFixture(mutualFx.fixture));
+  const mutualView = mutualClient.view(0);
+  const mutualCombined = mutualClient.combinedForecast(0, mutualFx.campAt, [
+    { unit: mutualScout.id, kind: 'Melee' },
+    { unit: lateHorse.id, kind: 'Melee' },
+  ])!;
+  expect(mutualCombined.killed).toBe(true);
+  expect(mutualCombined.entrant).toBeUndefined();
+  const lateHorseView = mutualView.units.find((u) => u.id === lateHorse.id)!;
+  const lateHorseFc = mutualClient.forecast(0, lateHorse.id, mutualFx.campAt, 'Melee')!;
+  render(<ForecastCard forecast={lateHorseFc} ranged={false} view={mutualView} unit={lateHorseView} target={mutualFx.campAt} combined={mutualCombined} />);
+  expect(screen.queryByTestId('forecast-combined-camp-entry')).toBeNull();
+  cleanup();
+  render(<ForecastSummary forecast={lateHorseFc} ranged={false} view={mutualView} unit={lateHorseView} target={mutualFx.campAt} combined={mutualCombined} />);
+  expect(screen.queryByTestId('forecast-combined-camp-entry')).toBeNull();
+  cleanup();
+  render(<CombinedForecastCard combined={mutualCombined} view={mutualView} />);
+  expect(screen.queryByTestId('forecast-combined-camp-entry')).toBeNull();
 });

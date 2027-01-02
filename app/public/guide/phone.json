@@ -326,7 +326,7 @@
     },
     {
      "k": "li",
-     "t": "**Clear a camp:** beat the guard, then move any military unit onto the camp for 50 Gold (the Inca get 50 Food in their nearest city). Settlers held there are freed. Sending an Archer or other ranged unit to an empty camp moves it in; it doesn't shoot. A Ranged Attack or an air strike can also destroy an empty camp, but that pays nothing. Borders that grow over a camp disperse it with no reward."
+     "t": "**Clear a camp:** move a military unit in for 50 Gold (Inca: 50 Food in the nearest city) and free Settlers. As Rome, any military unit except a Scout founds a city there instead, if the site is legal. If a Scout and another of your military units arrive together, the Scout waits. Ranged units enter; Ranged Attack, air strikes or borders destroy empty camps for no reward."
     },
     {
      "k": "li",

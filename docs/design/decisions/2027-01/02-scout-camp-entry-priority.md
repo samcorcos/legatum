@@ -1,0 +1,7 @@
+# Scouts yield barbarian camp entry to other soldiers (2027-01-02)
+
+When several military units of one empire can enter the same barbarian camp in the same movement round, a Scout enters only if no other eligible military unit of that empire can. Within each group, the lowest unit ID goes first. Combat, eligibility, other empires' claims, city capture, ordinary open-tile movement, and orders in later rounds stay unchanged.
+
+In [#5242](https://github.com/samcorcos/legatum/issues/5242), uploaded games showed Rome losing new camp cities when a starting Scout (usually unit ID 1) helped a soldier finish a camp guard on the same turn. Because same-owner traffic broke ties by lowest unit ID, the Scout walked in first and collected 50 Gold while the soldier stayed outside. Unit creation order is a poor way to decide that reward, and a warning alone cannot ensure the soldier enters when the Scout's damage is needed to kill the guard. Guarded camp cards and combined attack previews now show the rule and the expected entrant before the player commits the order.
+
+City capture keeps its existing health and meeting-strength tiebreak (and strongest surviving melee participant when the assault breaks the city and kills its garrison in that stage). Putting Scouts last at cities would override health even for a 1-health Horseman beside a healthy Scout, removing the option to leave a Scout holding a captured city while the Horseman heals or keeps fighting.
