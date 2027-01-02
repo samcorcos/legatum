@@ -56,7 +56,6 @@ export function MarketPriceStrip({ row, turn }: { row: MarketView; turn: number 
   const vsBaseLabel = m.vsBasePct === null ? null
     : m.vsBasePct === 0 ? 'At normal'
       : `${m.vsBasePct > 0 ? '+' : '−'}${Math.abs(m.vsBasePct)}% vs normal`;
-  const vsBaseTone = m.vsBasePct === null || m.vsBasePct === 0 ? 'flat' : m.vsBasePct > 0 ? 'up' : 'down';
   const moveLabel = m.lastDelta !== 0
     ? { dir: m.lastDelta > 0 ? 'up' : 'down', text: `${m.lastDelta > 0 ? '▲' : '▼'} ${formatMarketDelta(m.lastDelta)} last turn` }
     : m.recentDelta !== 0
@@ -70,7 +69,7 @@ export function MarketPriceStrip({ row, turn }: { row: MarketView; turn: number 
         {m.baseBuy !== null && <span className="market-strip-norm">Normal {formatMarketPrice(m.baseBuy)}</span>}
       </div>
       <div className="market-strip-badges">
-        {vsBaseLabel && <span className={`market-pill ${vsBaseTone}`} data-testid="market-vs-base">{vsBaseLabel}</span>}
+        {vsBaseLabel && <span className="market-pill flat" data-testid="market-vs-base">{vsBaseLabel}</span>}
         {moveLabel && <span className={`market-pill ${moveLabel.dir}`} data-testid="market-move-badge">{moveLabel.text}</span>}
       </div>
     </div>
@@ -123,27 +122,24 @@ export function MarketPriceChart({ view, row }: { view: PlayerView; row: MarketV
     } else if (e.key === 'ArrowRight') {
       e.preventDefault();
       setPinned((cur) => (cur === null && activeIdx === null ? series.length - 1 : Math.min(series.length - 1, (cur ?? activeIdx ?? -1) + 1)));
-    } else if (e.key === 'Escape' && pinned !== null) {
-      e.preventDefault();
-      e.stopPropagation();
-      setPinned(null);
     }
   };
 
+  const turnsWord = (n: number) => `${n} ${n === 1 ? 'turn' : 'turns'}`;
   const pulseSummary = () => {
     if (m.recentBought > 0 || m.recentSold > 0) {
       const parts: string[] = [];
       if (m.recentBought > 0) parts.push(`${thousands(m.recentBought)} bought`);
       if (m.recentSold > 0) parts.push(`${thousands(m.recentSold)} sold`);
-      return `Last ${RECENT_ACTIVITY_TURNS} turns: ${parts.join(', ')}.`;
+      return `Last ${turnsWord(Math.min(RECENT_ACTIVITY_TURNS, series.length))}: ${parts.join(', ')}.`;
     }
     if (m.windowBought > 0 || m.windowSold > 0) {
       const parts: string[] = [];
       if (m.windowBought > 0) parts.push(`${thousands(m.windowBought)} bought`);
       if (m.windowSold > 0) parts.push(`${thousands(m.windowSold)} sold`);
-      return `Last ${series.length} turns: ${parts.join(', ')}.`;
+      return `Last ${turnsWord(series.length)}: ${parts.join(', ')}.`;
     }
-    return 'No trades in the last 20 turns.';
+    return `No trades in the last ${turnsWord(series.length)}.`;
   };
 
   const turnLabel = (t: number) => (t === view.turn - 1 ? 'Last turn' : `Turn ${t}`);
@@ -151,7 +147,7 @@ export function MarketPriceChart({ view, row }: { view: PlayerView; row: MarketV
   return (
     <section className="market-chart" aria-label={`${row.kind} price history`} data-testid="market-chart">
       <div className="market-chart-head">
-        <h4>Price history ({series.length} turns)</h4>
+        <h4>Price history ({turnsWord(series.length)})</h4>
         <span className="market-chart-legend"><i className="up" />Bought <i className="down" />Sold</span>
       </div>
 
@@ -162,7 +158,7 @@ export function MarketPriceChart({ view, row }: { view: PlayerView; row: MarketV
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         tabIndex={0}
-        aria-label={`${row.kind} buy price over the last ${series.length} turns: currently ${formatMarketPrice(lastPrice)} Gold`}
+        aria-label={`${row.kind} buy price over the last ${turnsWord(series.length)}: currently ${formatMarketPrice(lastPrice)} Gold`}
         onPointerLeave={(e) => { if (e.pointerType === 'mouse' || !e.pointerType) setHovered(null); }}
         onKeyDown={onKeyDown}
       >
@@ -244,7 +240,7 @@ export function MarketPriceChart({ view, row }: { view: PlayerView; row: MarketV
         ) : (
           <>
             {pulseSummary()}
-            {m.windowBought > 0 || m.windowSold > 0 ? <span className="market-chart-hint"> {touch ? 'Tap chart for turns.' : 'Hover chart for turns.'}</span> : null}
+            {m.windowBought > 0 || m.windowSold > 0 ? <span className="market-chart-hint"> {touch ? 'Tap a turn to see its trades.' : 'Point at a turn to see its trades.'}</span> : null}
           </>
         )}
       </p>

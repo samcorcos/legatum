@@ -133,12 +133,57 @@ describe('MarketPriceChart and Price UI', () => {
       fireEvent.click(lastHit);
     });
     expect(screen.getByTestId('market-chart-foot').textContent).toContain('Last turn: 8.7 Gold (+0.6) · Rome bought 40, You sold 10');
-    // Escape clears the pinned turn.
-    act(() => { fireEvent.keyDown(svg, { key: 'Escape' }); });
+    // Tapping the same turn again clears the selection back to the summary.
+    act(() => { fireEvent.click(lastHit); });
     expect(screen.getByTestId('market-chart-foot').textContent).toContain('Last 5 turns: 40 bought, 10 sold.');
+    expect(screen.getByTestId('market-chart-foot').textContent).toContain('Point at a turn to see its trades.');
     // Arrow keys step through turns on the chart.
     act(() => { fireEvent.keyDown(svg, { key: 'ArrowLeft' }); });
     expect(screen.getByTestId('market-chart-foot').textContent).toContain('Last turn: 8.7 Gold (+0.6)');
+  });
+
+  it('keeps green/red for movement only when a material fell recently but stays above normal', () => {
+    const client = new FixtureClient();
+    client.load(coreFixture(marketState()));
+    const view = client.view(0);
+    useGame.setState({ ...useGame.getInitialState(), client, views: [view], seat: 0, humans: [0] });
+    const steel = view.market!.find((m) => m.kind === 'Steel')!;
+    const elevated = Math.round(steel.buy_price * 1.21);
+    const higher = elevated + 50;
+    const row: MarketView = {
+      ...steel,
+      q: 120,
+      buy_price: elevated,
+      sell_price: Math.round(elevated * 0.74),
+      news: [{ turn: view.turn - 3, from: higher, to: elevated, trades: [[1, -20]] }],
+    };
+    const { container } = render(
+      <>
+        <Price row={row} turn={view.turn} />
+        <MarketSparkline row={row} turn={view.turn} />
+        <MarketPriceChart view={view} row={row} />
+      </>,
+    );
+    // Sparkline reflects recent downward movement (red); Price shows neutral labelled percentage over normal without a green delta.
+    expect(screen.getByTestId('market-spark-Steel').classList.contains('down')).toBe(true);
+    expect(container.querySelector('.market-moved')).toBeNull();
+    expect(container.querySelector('.market-price-cell .market-delta')).toBeNull();
+    const vsNorm = container.querySelector('.market-vs-normal')!;
+    expect(vsNorm.textContent).toBe('21% over');
+    expect(vsNorm.getAttribute('aria-label')).toBe('21% above normal');
+    expect(screen.getByTestId('market-vs-base').classList.contains('flat')).toBe(true);
+  });
+
+  it('uses singular turn wording on turn 2 with no trades', () => {
+    const client = new FixtureClient();
+    client.load(coreFixture(marketState()));
+    const view = { ...client.view(0), turn: 2 };
+    useGame.setState({ ...useGame.getInitialState(), client, views: [view], seat: 0, humans: [0] });
+    const iron = view.market!.find((m) => m.kind === 'Iron')!;
+    const row: MarketView = { ...iron, q: 0, news: [] };
+    render(<MarketPriceChart view={view} row={row} />);
+    expect(screen.getByTestId('market-chart').textContent).toContain('Price history (1 turn)');
+    expect(screen.getByTestId('market-chart-foot').textContent).toBe('No trades in the last 1 turn.');
   });
 
   it('uses plain wording for 5-turn move badges and unmet empires', () => {

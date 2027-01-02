@@ -9,6 +9,7 @@ import { onGo, shareShown, useEmpire } from './map/empire';
 import { showEmpire, showGood, showTrade } from './map/empireOpen';
 import { closePanel, handOver, keepPanel, openPanel, quietly, resetPanel, slide, toggleCities, useEmpirePanel } from './map/empirePanelShown';
 import { EmpireView } from './map/EmpireView';
+import EmpireTrade from './map/EmpireTrade';
 import { useMissionsUi } from './missions/state';
 import { handleGameKey } from './screens/gameKeyHandler';
 import { useGame } from './store';
@@ -94,6 +95,35 @@ describe('where it opens', () => {
     act(() => { showEmpire(1); });
     expect(went).toHaveBeenCalledWith(true);
     expect([panel().section, panel().beside, state().diplomacyTeam]).toEqual(['Diplomacy', false, 1]);
+  });
+  it('in-panel links (running deals and Overview portraits) stay beside the close 3D map without zooming out', () => {
+    const rival = view.players.find((p) => p.team !== view.team)!.team;
+    view = {
+      ...view,
+      world_age: 3,
+      diplomacy: {
+        ...view.diplomacy,
+        met: [...new Set([...(view.diplomacy.met ?? []), rival])],
+        gpt_deals: [{ from: rival, to: view.team, gold_per_turn: 5, turns_left: 12 }],
+      },
+    };
+    useGame.setState({ views: [view] });
+    useEmpire.setState({ ready: true, empire: false, under: false });
+    render(<div className="game"><EmpireTrade view={view} /><VpTrack inPanel /></div>);
+    act(() => { showTrade(); useEmpirePanel.setState({ shown: true }); });
+    expect(went).not.toHaveBeenCalled();
+    expect([panel().section, panel().beside]).toEqual(['Trade', true]);
+    const dealRow = document.querySelector<HTMLElement>('[data-testid="running-deals"] button')!;
+    expect(dealRow).not.toBeNull();
+    fireEvent.click(dealRow);
+    expect(went).not.toHaveBeenCalled();
+    expect([panel().section, panel().beside, state().diplomacyTeam]).toEqual(['Diplomacy', true, rival]);
+    // Clicking a rival portrait in Overview's in-panel race stays beside the map too.
+    act(() => { showTrade(); });
+    const rivalPortrait = screen.getByTestId(`leader-ribbon-team-${rival}`);
+    fireEvent.click(rivalPortrait);
+    expect(went).not.toHaveBeenCalled();
+    expect([panel().section, panel().beside, state().diplomacyTeam]).toEqual(['Diplomacy', true, rival]);
   });
   it('stays in the Empire view when Trade opens from inside it', () => {
     start(3, true);

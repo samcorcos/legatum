@@ -2,7 +2,7 @@
 import type { TradeItem } from '../quickTrade';
 import { useGame } from '../store';
 import type { TeamId } from '../types';
-import { openPanel, useEmpirePanel } from './empirePanelShown';
+import { openPanel, openSection, useEmpirePanel } from './empirePanelShown';
 
 /** A material, or Food, in the Trade section. */
 export function showGood(kind: TradeItem, side?: 'buy' | 'sell') {
@@ -15,9 +15,9 @@ export function showTrade(side?: 'buy' | 'sell') {
   useGame.getState().set({ marketDraft: null });
   useEmpirePanel.setState({ side });
 }
-/** An empire in the Diplomacy section, or the list of them. */
-export function showEmpire(team: TeamId | null) {
-  openPanel('Diplomacy');
+/** An empire in the Diplomacy section, or the list of them. `stay`: switch inside an already-open panel without zooming out. */
+export function showEmpire(team: TeamId | null, stay = false) {
+  if (stay) openSection('Diplomacy'); else openPanel('Diplomacy');
   useGame.getState().set({ diplomacyTeam: team });
 }
 /** The wars and Alliances between all empires, at the foot of that list. */

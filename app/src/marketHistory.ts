@@ -80,8 +80,6 @@ export function priceSeries(row: Pick<MarketView, 'buy_price' | 'news'>, current
 export interface MarketMetrics {
   /** Change in buy price on the immediately preceding turn (`currentTurn - 1`), in hundredths of Gold. */
   lastDelta: number;
-  /** Percentage change on the immediately preceding turn, or 0 if no move. */
-  lastPct: number;
   /** Net change across the last `RECENT_ACTIVITY_TURNS` resolved turns, in hundredths of Gold. */
   recentDelta: number;
   /** Net change across the visible 20-turn window, in hundredths of Gold. */
@@ -96,14 +94,13 @@ export interface MarketMetrics {
   /** Total units bought and sold across the whole visible window. */
   windowBought: number;
   windowSold: number;
-  /** Direction for trend coloring: 1 = up/high, -1 = down/low, 0 = flat/normal. */
+  /** Direction for trend coloring (movement only): 1 = rose, -1 = fell, 0 = flat. */
   direction: -1 | 0 | 1;
 }
 
 export function marketMetrics(row: Pick<MarketView, 'kind' | 'q' | 'buy_price' | 'news'>, currentTurn: number, series = priceSeries(row, currentTurn)): MarketMetrics {
   const last = row.news?.[0];
   const lastDelta = last && last.turn === currentTurn - 1 ? last.to - last.from : 0;
-  const lastPct = lastDelta !== 0 && last!.from > 0 ? Math.round((lastDelta / last!.from) * 100) : 0;
   const baseBuy = baseBuyPrice(row);
   const vsBasePct = vsBasePercent(row.buy_price, baseBuy);
 
@@ -122,9 +119,9 @@ export function marketMetrics(row: Pick<MarketView, 'kind' | 'q' | 'buy_price' |
   const recentDelta = recentFirstFrom !== null ? row.buy_price - recentFirstFrom : 0;
   const windowDelta = series.length ? row.buy_price - series[0]!.from : 0;
 
-  // Color follows the most immediate real signal: last turn's move, else recent window move, else distance from starting price.
-  const signal = lastDelta !== 0 ? lastDelta : recentDelta !== 0 ? recentDelta : windowDelta !== 0 ? windowDelta : (vsBasePct !== null && Math.abs(vsBasePct) >= 5 ? vsBasePct : 0);
+  // Color follows price movement only: last turn's move, else recent window move, else 20-turn window move.
+  const signal = lastDelta !== 0 ? lastDelta : recentDelta !== 0 ? recentDelta : windowDelta;
   const direction: -1 | 0 | 1 = signal > 0 ? 1 : signal < 0 ? -1 : 0;
 
-  return { lastDelta, lastPct, recentDelta, windowDelta, baseBuy, vsBasePct, recentBought, recentSold, windowBought, windowSold, direction };
+  return { lastDelta, recentDelta, windowDelta, baseBuy, vsBasePct, recentBought, recentSold, windowBought, windowSold, direction };
 }

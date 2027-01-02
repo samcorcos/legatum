@@ -185,20 +185,20 @@ export const rowMarks = (row: MarketView, orders: readonly Order[], errors: read
   ];
 };
 
-/** What one costs, with a coloured arrow and change when last turn's trades moved it (or % vs normal when away from its starting price). */
+/** What one costs, with a coloured arrow and Gold change when last turn's trades moved it, or a neutral label vs normal when quiet. */
 export function Price({ row, turn }: { row: MarketView; turn: number }) {
   const m = marketMetrics(row, turn), moved = m.lastDelta;
-  const sub = moved !== 0
-    ? { dir: moved > 0 ? 'up' : 'down', text: formatMarketDelta(moved) }
-    : m.vsBasePct !== null && m.vsBasePct !== 0
-      ? { dir: m.vsBasePct > 0 ? 'up' : 'down', text: `${m.vsBasePct > 0 ? '+' : '−'}${Math.abs(m.vsBasePct)}%` }
-      : null;
+  const vsNormal = moved === 0 && m.vsBasePct !== null && m.vsBasePct !== 0
+    ? { short: `${Math.abs(m.vsBasePct)}% ${m.vsBasePct > 0 ? 'over' : 'under'}`, full: `${Math.abs(m.vsBasePct)}% ${m.vsBasePct > 0 ? 'above' : 'below'} normal` }
+    : null;
   return <span className="market-price-cell">
     <span className="market-price-main">
       {moved !== 0 && <span className={`market-moved ${moved > 0 ? 'up' : 'down'}`} role="img" aria-label={moved > 0 ? 'Rose last turn' : 'Fell last turn'}>{moved > 0 ? '▲' : '▼'}</span>}
       {price(row.buy_price)}
     </span>
-    {sub && <small className={`market-delta ${sub.dir}`}>{sub.text}</small>}
+    {moved !== 0
+      ? <small className={`market-delta ${moved > 0 ? 'up' : 'down'}`}>{formatMarketDelta(moved)}</small>
+      : vsNormal && <small className="market-vs-normal" aria-label={vsNormal.full}>{vsNormal.short}</small>}
   </span>;
 }
 
