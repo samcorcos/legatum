@@ -130,11 +130,11 @@
     },
     {
      "k": "h",
-     "t": "The Empire view"
+     "t": "Empire management"
     },
     {
      "k": "p",
-     "t": "Five sections in the right-hand panel help run your empire. Before the Industrial Age you see two at a time (Cities with Army, or Diplomacy with Trade); from the Industrial Age, all five open."
+     "t": "Five sections in the full-screen Empire workspace help run your empire from turn 1 on every map."
     },
     {
      "k": "li",
@@ -142,7 +142,7 @@
     },
     {
      "k": "li",
-     "t": "**Cities**: every city, those needing a choice first."
+     "t": "**Cities**: every city with all yield and strength columns, those needing a choice first."
     },
     {
      "k": "li",
@@ -154,11 +154,11 @@
     },
     {
      "k": "li",
-     "t": "**Diplomacy**: every empire you have met."
+     "t": "**Diplomacy**: every empire you have met, plus Relations for public Wars and Alliances."
     },
     {
      "k": "p",
-     "t": "Click Cities (C) in the top bar for Cities, or a rival in the leader ribbon for Diplomacy and Trade. For one material, click it in the top bar, then Buy or Sell: Trade opens beside the map without zooming out. Section counts show what needs you. Press Esc or click × to close a side panel."
+     "t": "Click Cities (C) in the top bar for Cities, or a rival in the leader ribbon for Diplomacy. For one material, click it in the top bar, then Buy or Sell to open Trade without moving the map. Section counts show what needs you. Press Esc or click Close to return to the map."
     },
     {
      "k": "h",
@@ -4006,7 +4006,7 @@
     },
     {
      "k": "dd",
-     "t": "Open or close Cities: sort by heading, click a city to open, All columns for Food, Science and strength. Wonders and costly buildings name your fastest city."
+     "t": "Open or close the Cities workspace: sort by heading or click a city to open it beside the list. Wonders and costly buildings name your fastest city."
     },
     {
      "k": "dt",

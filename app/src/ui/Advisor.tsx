@@ -660,7 +660,7 @@ export function Advisor() {
   useLayoutEffect(() => { if (view) observeGame(view, gameKey); }, [view, gameKey, awaitingGameSync, observeGame]);
   usePractice(gameKey);
   const overlays = useOverlays();
-  const tableView = useStance(tableViewOf), empireOpened = useGame(empireOpenIn), empireReady = useEmpire((s) => s.ready), section = useEmpirePanel((s) => (s.shown ? s.section : null)), sections = section ? sectionsNow(section, empireOpened) : undefined;
+  const tableView = useStance(tableViewOf), empireOpened = useGame(empireOpenIn), empireReady = useEmpire((s) => s.ready), workspace = useEmpirePanel((s) => s.shown && s.beside), section = useEmpirePanel((s) => (s.shown ? (s.beside ? s.section : 'Overview') : null)), sections = section ? sectionsNow() : undefined;
   // Touch skips the welcome card; record it seen right away so later lessons and Return ownership stay in sync.
   useEffect(() => {
     if (touch && enabled && view?.turn === 1 && !seen.includes('welcome')) markSeen('welcome');
@@ -682,7 +682,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const { retry: retryQuotes } = useQuoteRetry(view);
   const advice = view && enabled && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, retryQuotes), discoveryTurn, importantOnly, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, empireAvailable: empireReady && empireOpened, sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, retryQuotes), discoveryTurn, importantOnly, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, empireAvailable: empireReady && empireOpened, sections, workspaceOpen: workspace, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -744,8 +744,9 @@ export function Advisor() {
     observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open'] });
     return () => observer.disconnect();
   }, [techOpen]);
-  const inPlacement = !!placingBuild && !modal;
-  const placementMode = derivePlacementMode({ hidden, hasSuggestion: !!suggestion, hasModal: !!modal, inPlacement });
+  const inWorkspace = workspace && !modal;
+  const inPlacement = !!placingBuild && !modal && !inWorkspace;
+  const placementMode = derivePlacementMode({ hidden, hasSuggestion: !!suggestion, hasModal: !!modal || inWorkspace, inPlacement });
   const held = suggestion?.garrisonAt;
   const stepKey = `${placementMode}:${suggestion?.id ?? ''}:${suggestion?.current ?? -1}${held ? `:${held.q},${held.r}` : ''}`;
   // The step whose card has its place. Before that the card is not drawn: it never opens in one place and moves to another.
@@ -808,6 +809,14 @@ export function Advisor() {
       if (placementMode === 'in-dialog' && modal) {
         const r = modal.getBoundingClientRect();
         nextPlacement = { kind: 'in-dialog', rect: { left: r.left, bottom: r.bottom, width: r.width } };
+      } else if (placementMode === 'in-dialog' && inWorkspace) {
+        const host = document.querySelector<HTMLElement>('.game .empire-panel[data-workspace] .ep-body')
+          ?? document.querySelector<HTMLElement>('.game .empire-panel[data-workspace]');
+        const r = host?.getBoundingClientRect();
+        const gap = host ? (parseFloat(getComputedStyle(host).marginBottom) || 0) : 0;
+        nextPlacement = r && r.width > 0
+          ? { kind: 'in-dialog', rect: { left: r.left, bottom: r.bottom + gap, width: r.width } }
+          : { kind: 'in-dialog', rect: null };
       } else if (placementMode === 'in-placement') {
         const placePanel = document.querySelector<HTMLElement>('[data-testid="city-placement"]');
         const r = placePanel?.getBoundingClientRect();
@@ -1096,7 +1105,7 @@ export function Advisor() {
     };
     measure();
     return () => cancelAnimationFrame(frame);
-  }, [placementMode, stepKey, modal, selection, view, foot, stepTargetKey, touch, brief]);
+  }, [placementMode, stepKey, modal, inWorkspace, selection, view, foot, stepTargetKey, touch, brief]);
   // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
   const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
   // Any non-bubble card (ordinary desktop card, docked strip, or placement card) carries his face, so hide the resting figure while it shows (#5408).
@@ -1107,7 +1116,7 @@ export function Advisor() {
   if (!settling) stood.current = { beside: carded ? beside : undefined, faced };
   const now = stood.current;
   const more = !!suggestion && askable(suggestion) && saysMore(suggestion);
-  const figure = !takenOver && (enabled || talking) && !modal && !(now.faced && !talking) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || (settling && !!suggestion)} tucked={importantOnly} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
+  const figure = !takenOver && (enabled || talking) && !modal && !inWorkspace && !(now.faced && !talking) && <AdvisorFigure key="figure" stage={talking ?? (now.beside === 'large' ? 'speak' : 'rest')} speaking={!!now.beside || (settling && !!suggestion)} tucked={importantOnly} said={hidden ? undefined : suggestion?.id} about={!hidden && more} />;
   if (hidden || !suggestion || !carded) return figure || null;
   const step = suggestion.steps[suggestion.current];
   const opensCity = step?.target?.kind === 'control' && step.target.name === 'openCity';
@@ -1116,21 +1125,23 @@ export function Advisor() {
   const ask = () => openAsk(more ? 'advice' : undefined);
   // He has just said so himself, stepping forward: the card only has the step.
   const told = suggestion.id.startsWith('tip:war:declared:') && tips[suggestion.id.replace('tip:war:declared:', 'moment:war:')] === view!.turn;
-  const reply = !modal && !inPlacement && !compact && !opensCity && more && canAsk && <button type="button" className="advisor-reply" data-testid="advisor-reply" onClick={ask}>{adviceQuestion(view, suggestion)}</button>;
+  const inBar = !!modal || inWorkspace;
+  const reply = !inBar && !inPlacement && !compact && !opensCity && more && canAsk && <button type="button" className="advisor-reply" data-testid="advisor-reply" onClick={ask}>{adviceQuestion(view, suggestion)}</button>;
   /** He points while it is ringed, until the next click. */
   const showTile = (target: AdvisorTarget) => { if (target?.kind === 'tile') show({ label: '', ring: target, go: (g) => g.jumpTo(target.hex, true) }); };
-  const person = <button type="button" className="advisor-seal" aria-label="Ask your advisor" title="Ask your advisor" disabled={!canAsk} onClick={ask}><AdvisorFace size={modal || inPlacement || compact ? 24 : 48} /></button>;
+  const person = <button type="button" className="advisor-seal" aria-label="Ask your advisor" title="Ask your advisor" disabled={!canAsk} onClick={ask}><AdvisorFace size={inBar || inPlacement || compact ? 24 : 48} /></button>;
   // Never apply stale geometry from another mode even for a single render before useLayoutEffect commits.
   const activePlacement = placement.kind === placementMode ? placement : initialPlacement(placementMode);
   const cardStyle = placementStyle(compact ? { kind: 'in-placement', rect: foot.rect } : activePlacement, innerHeight);
   const resolvedStepTarget = step?.target?.kind === 'control' ? targetElement(step.target) : null;
   const effectiveAnchorKind = liveAnchorKind ?? targetAnchorKind(resolvedStepTarget);
+  const workspaceRing = inWorkspace && !(step?.target?.kind === 'control' && resolvedStepTarget && !resolvedStepTarget.closest('.empire-switch, .minimap, .map-lenses'));
   const content = <>
     {beside && <AdvisorTail of={card} />}
-    {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
-    <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind}
+    {/* Inside a dialog, only ring a control in that dialog; over the workspace, never ring a map tile or hidden map chrome underneath. */}
+    <AdvisorRing target={pointing || workspaceRing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind}
       onDockOverflow={compact && step?.target?.kind === 'control' ? showFullCard : undefined} />
-    <aside ref={card} className={`advisor-card${animationsOn ? '' : ' still'}${settling ? ' settling' : ''}${aside ? ' aside' : ''}${brief ? ' brief' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}${beside && placement.kind === 'desktop' && placement.bare ? ' bare' : ''}`}
+    <aside ref={card} className={`advisor-card${animationsOn ? '' : ' still'}${settling ? ' settling' : ''}${aside ? ' aside' : ''}${brief ? ' brief' : ''}${welcome ? ' welcome' : ''}${inBar ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}${beside && placement.kind === 'desktop' && placement.bare ? ' bare' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {person}
@@ -1143,15 +1154,15 @@ export function Advisor() {
         {suggestion.detail && !told && suggestion.current === 0 && !opensCity && <p className={`advisor-detail${canAsk && more ? ' told' : ''}`}>{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
-        <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{keepTurns(suggestion.why)}</span>}
+        <strong>{stepInstruction(step, effectiveAnchorKind)}</strong>{step.key && <Kbd>{step.key}</Kbd>}{inBar && <span className="advisor-dialog-why">{keepTurns(suggestion.why)}</span>}
       </div>}
       <div className="advisor-actions">
         {/* The bubble's own parts are always here, so the card can be measured as one (`besideHim`): the styles show each where it belongs. */}
-        {!compact && !inPlacement && !modal && step?.target?.kind === 'tile' && <button type="button" className="btn primary advisor-show" data-testid="advisor-show" onClick={() => showTile(step.target)}>Show me</button>}
+        {!compact && !inPlacement && !inBar && step?.target?.kind === 'tile' && <button type="button" className="btn primary advisor-show" data-testid="advisor-show" onClick={() => showTile(step.target)}>Show me</button>}
         {reply}
         {foot && <button className="advisor-link" aria-expanded={foot.expanded}
           onClick={() => setFoot({ ...foot, expanded: !foot.expanded })}>Why?</button>}
-        {shortened && !beside && !modal && !inPlacement && <button className="advisor-link" aria-expanded={cut.open} onClick={() => setCut({ open: !cut.open })}>Why?</button>}
+        {shortened && !beside && !inBar && !inPlacement && <button className="advisor-link" aria-expanded={cut.open} onClick={() => setCut({ open: !cut.open })}>Why?</button>}
         {welcome ? <button className="btn primary" onClick={() => markSeen('welcome')}>Continue {!touch && <Kbd>Return</Kbd>}</button>
           : suggestion.tip ? (suggestion.steps.some((st) => st.target)
               // A ring is the call to action; dismissing it stays a quiet link.

@@ -508,8 +508,8 @@ it('finds the race, Diplomacy and the missions in the Empire view’s panel, and
   expect(pick('rivalRow', '1')?.textContent).toBe('All empires');
   expect(says('rivalRow', 'Click India in the leader ribbon, then Make a deal.', '1')).toBe('Open All empires, click India, then Make a deal.');
   page.unmount();
-  // On the Relations sub-tab, rival rows are unmounted and the leader ribbon is hidden: ring the unselected Empires tab, never Active Wars links or the hidden ribbon (#5407).
-  const relations = render(<div className="game"><button className="d-faces" data-advisor-target="race">Faces</button><nav className="ep-nav"><button data-section="Diplomacy" aria-current="page">Diplomacy</button></nav><div data-testid="empire-diplomacy"><div className="ed-subtabs" role="tablist"><button id="ed-tab-empires" role="tab" aria-selected="false">Empires</button><button id="ed-tab-relations" role="tab" aria-selected="true">Relations</button></div><div id="ed-panel-relations" data-testid="empire-relations"><button className="link">Rome</button></div></div></div>);
+  // In the full-screen workspace on the Relations sub-tab, rival rows are unmounted and the leader ribbon is hidden: ring the unselected Empires tab, never Active Wars links or the hidden ribbon (#5407, #5377).
+  const relations = render(<div className="game"><button className="d-faces" data-advisor-target="race">Faces</button><aside className="empire-panel" data-workspace="true"><nav className="ep-nav"><button data-section="Diplomacy" aria-current="page">Diplomacy</button></nav><div data-testid="empire-diplomacy"><div className="ed-subtabs" role="tablist"><button id="ed-tab-empires" role="tab" aria-selected="false">Empires</button><button id="ed-tab-relations" role="tab" aria-selected="true">Relations</button></div><div id="ed-panel-relations" data-testid="empire-relations"><button className="link">Rome</button></div></div></aside></div>);
   for (const target of [{ name: 'rivalRow', value: '2', part: 'deal' }, { name: 'diplomacy', value: '2' }, { name: 'diplomacy' }] as const) {
     const el = targetElement({ kind: 'control', ...target });
     expect(el?.id).toBe('ed-tab-empires');

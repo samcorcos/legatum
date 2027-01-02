@@ -68,11 +68,8 @@ export function sectionGroups(view: PlayerView, orders: Order[], decisions: Wait
 /** A build's name on one line of the table. Only an upgrade of the Walls is shortened: each people has a name for its own, and the full one is in the hover. */
 export const shortBuild = (item: ProductionItem, name: string): string => (item.kind === 'Building' && item.building === 'UpgradeWalls' ? 'Upgrade Walls' : name);
 
-const NARROW: CitySortKey[] = ['name', 'population', 'production', 'gold', 'build'];
 const ALL: CitySortKey[] = ['name', 'population', 'food', 'production', 'gold', 'science', 'defence', 'build'];
-/** The columns that fit. The one the table is sorted by always shows, in place of Gold where it must. */
-export function sectionColumns(wide: boolean, sorted: CitySortKey, noGold: boolean): CitySortKey[] {
-  const spare = noGold ? 'science' : 'gold', shown = wide ? ALL : NARROW.map((k) => (k === 'gold' ? spare : k));
-  const keys = noGold ? shown.filter((k) => k !== 'gold') : shown;
-  return keys.includes(sorted) ? keys : keys.map((k) => (k === spare ? sorted : k));
+/** The columns shown in the Cities workspace: every column, omitting Gold for a no-Gold people. */
+export function sectionColumns(noGold: boolean): CitySortKey[] {
+  return noGold ? ALL.filter((k) => k !== 'gold') : [...ALL];
 }

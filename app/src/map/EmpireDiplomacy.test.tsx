@@ -562,7 +562,7 @@ it('shows third-party Wars and Alliances inline, on empire pages, and in the Rel
     { a: 1, b: 3, state: 'War', effective_turn: 44, guarantee_until: 0, declarers: [3], version: 1, war_id: 10 },
   ];
   useGame.setState({ views: [view], diplomacyTeam: null });
-  useEmpirePanel.setState({ relations: undefined, wide: false });
+  useEmpirePanel.setState({ relations: undefined });
   act(() => root.render(<DiplomacySection />));
 
   // 1. Inline third-party War on Rome's row, with unmet Celts hidden.

@@ -376,7 +376,7 @@ describe('the Empire map once a city opened from the list closes, in a window of
   /** Until the map has made room: that starts on a timer of its own. */
   const room = async () => { run(300); await act(async () => { await new Promise((done) => setTimeout(done, 450)); }); run(400); };
   const cities = () => useGame.getState().views![0]!.cities.filter((c) => c.owner === 0);
-  const columns = (wide: boolean) => { act(() => useEmpirePanel.setState({ section: 'Cities', wide })); run(400); home = { ...hook().camera }; };
+  const settleHome = () => { run(400); home = { ...hook().camera }; };
 
   beforeEach(async () => {
     vi.mocked(empireZoomOn).mockReturnValue(true);
@@ -411,11 +411,11 @@ describe('the Empire map once a city opened from the list closes, in a window of
     run(3000);
     expect(camera().empire).toBe(1);
   });
-  afterEach(() => { vi.mocked(empireZoomOn).mockReturnValue(false); act(() => useEmpirePanel.setState({ shown: false, section: 'Overview', wide: false })); });
+  afterEach(() => { vi.mocked(empireZoomOn).mockReturnValue(false); act(() => useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview' })); });
 
-  it('goes back to the middle beside the wide table, and never begins to leave', async () => {
-    columns(true);
-    expect(panelWidth()).toBe(560);
+  it('goes back to the middle beside the Overview column after closing a city, and never changes panelWidth', async () => {
+    settleHome();
+    expect(panelWidth()).toBe(352);
     open(cities()[0]!.id);
     await room();
     expect([panelWidth(), apart() > 20]).toEqual([352, true]);
@@ -429,14 +429,14 @@ describe('the Empire map once a city opened from the list closes, in a window of
       was = at;
     }
     run(1500);
-    expect([panelWidth(), least, camera().empire]).toEqual([560, 1, 1]);
+    expect([panelWidth(), least, camera().empire]).toEqual([352, 1, 1]);
     expect(camera().zoom).toBeCloseTo(home.zoom, 9);
     expect(apart()).toBeLessThan(0.01);
     expect(leap).toBeLessThan(60);
   });
 
   it('goes back also when a second city opened while it was on its way', async () => {
-    columns(false);
+    settleHome();
     open(cities()[0]!.id);
     await room();
     expect(apart()).toBeGreaterThan(20);
@@ -455,7 +455,7 @@ describe('the Empire map once a city opened from the list closes, in a window of
     const view = useGame.getState().views![0]!;
     act(() => useGame.setState({ views: [{ ...view, tiles: view.tiles.map((t, i) => ({ ...t, explored: i % view.width < 8 && Math.abs(Math.floor(i / view.width) - 9) < 3 })) }] }));
     for (const empire of [false, true]) { act(() => goTo(empire)); run(3000); }
-    columns(false);
+    settleHome();
     open(cities()[0]!.id);
     await room();
     expect(apart()).toBeGreaterThan(20);

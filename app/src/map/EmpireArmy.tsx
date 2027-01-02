@@ -19,16 +19,15 @@ import { Tip } from '../ui/Tip';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { buildVpModel } from '../vpModel';
 import { Needs } from './EmpireNeeds';
-import { useEmpirePanel, useWideFits } from './empirePanelShown';
 import { useDecisions } from './useDecisions';
 
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
-const COLUMNS: { key: ArmySortKey; label: string; hint: string; wide?: true }[] = [
+const COLUMNS: { key: ArmySortKey; label: string; hint: string }[] = [
   { key: 'name', label: 'Unit', hint: 'Sort by name' },
   { key: 'count', label: 'Count', hint: 'Sort by count' },
   { key: 'worst', label: 'Health', hint: `Sort by health. Hurt means under ${HURT_BELOW} of 100.` },
-  { key: 'class', label: 'Class', hint: 'Sort by class', wide: true },
-  { key: 'era', label: 'Era', hint: 'Sort by era', wide: true },
+  { key: 'class', label: 'Class', hint: 'Sort by class' },
+  { key: 'era', label: 'Era', hint: 'Sort by era' },
   { key: 'waiting', label: 'Waiting', hint: 'How many wait for orders or a promotion' },
 ];
 type Chips = ReturnType<typeof stockpileChips>;
@@ -38,28 +37,27 @@ const once = (act: () => void) => (e: MouseEvent) => { e.stopPropagation(); if (
 export function EmpireArmy({ view }: { view: PlayerView }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS;
   const watching = useGame(isReadOnlyObserver), locked = useGame((s) => !!s.busy || !!s.ready[s.seat]) || watching || !!view.finished;
-  const fits = useWideFits(), wide = useEmpirePanel((s) => s.wide) && fits;
   const held = useGame((s) => s.airHeld[view.me]), decisions = useDecisions(view), [sort, setSort] = useState<ArmySort>(DEFAULT_ARMY_SORT), [open, setOpen] = useState<string | null>(null);
   const types = useMemo(() => armyTypes(view, orders, errors, watching ? [] : decisions, held), [view, orders, errors, watching, decisions, held]);
   const idle = useIdle(view), chips = useMemo(() => stockpileChips(view, orders, errors, idle), [view, orders, errors, idle]);
-  const total = types.reduce((n, t) => n + t.units.length, 0), columns = COLUMNS.filter((c) => (wide || !c.wide) && !(watching && c.key === 'waiting')), touch = useCoarsePointer();
+  const total = types.reduce((n, t) => n + t.units.length, 0), columns = COLUMNS.filter((c) => !(watching && c.key === 'waiting')), touch = useCoarsePointer();
   if (!total) return <><Rivals view={view} /><p className="ec-none">{watching ? 'No units.' : 'You have no units. Cities build them.'}</p></>;
   const noGold = isNoGoldPlayer(view);
   return <>
     {/* The table is the list of units that need orders. */}
     {!watching && <Needs bare view={view} only={(d) => d.kind === 'promotion'} />}
-    <div className="ea-top"><Rivals view={view} />{fits && <button type="button" className="link" onClick={() => useEmpirePanel.setState({ wide: !wide })}>{wide ? 'Fewer columns' : 'All columns'}</button>}</div>
-    <table data-tip-avoid className={`ec-table ea-table${wide ? ' all' : ''}${watching ? ' watching' : ''}`} aria-label={watching ? 'Units' : 'Your units'} onKeyDown={noRepeat}>
+    <div className="ea-top"><Rivals view={view} /></div>
+    <table data-tip-avoid className={`ec-table ea-table all${watching ? ' watching' : ''}`} aria-label={watching ? 'Units' : 'Your units'} onKeyDown={noRepeat}>
       <thead><tr>{columns.map((c) => <th key={c.key} scope="col" className={`ea-${c.key}`} aria-sort={sort.key === c.key ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}>
         <Tip content={touch ? null : c.hint}><button type="button" onClick={() => setSort(nextArmySort(sort, c.key))}>{c.key === 'name' ? counted(total, 'unit') : c.label}{sort.key === c.key && <Icon name={sort.dir === 1 ? 'ui-chevron-up' : 'ui-chevron-down'} size={9} />}</button></Tip>
       </th>)}</tr></thead>
-      {sortTypes(types, sort).map((t) => <TypeRows key={t.key} t={t} view={view} chips={chips} noGold={noGold} locked={locked} watching={watching} touch={touch} wide={wide} span={columns.length} open={open === t.key} onToggle={() => setOpen(open === t.key ? null : t.key)} />)}
+      {sortTypes(types, sort).map((t) => <TypeRows key={t.key} t={t} view={view} chips={chips} noGold={noGold} locked={locked} watching={watching} touch={touch} span={columns.length} open={open === t.key} onToggle={() => setOpen(open === t.key ? null : t.key)} />)}
     </table>
   </>;
 }
 
-interface RowsProps { watching: boolean; touch: boolean; t: ArmyType; view: PlayerView; chips: Chips; noGold: boolean; locked: boolean; wide: boolean; span: number; open: boolean; onToggle: () => void }
-function TypeRows({ t, view, chips, noGold, locked, watching, touch, wide, span, open, onToggle }: RowsProps) {
+interface RowsProps { watching: boolean; touch: boolean; t: ArmyType; view: PlayerView; chips: Chips; noGold: boolean; locked: boolean; span: number; open: boolean; onToggle: () => void }
+function TypeRows({ t, view, chips, noGold, locked, watching, touch, span, open, onToggle }: RowsProps) {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   const body = useRef<HTMLTableSectionElement>(null);
   /** The button pressed is gone once its order stands: the keyboard goes to the one in its place, or to the type's name. */
@@ -96,8 +94,8 @@ function TypeRows({ t, view, chips, noGold, locked, watching, touch, wide, span,
       <th scope="row" className="ec-name ea-name"><button type="button" aria-expanded={open} onClick={(e) => { e.stopPropagation(); onToggle(); }}>
         <Icon name={unitIconName(t.kind, faction)} size={16} /><span>{t.name}</span><Icon name={open ? 'ui-chevron-up' : 'ui-chevron-down'} size={9} /></button></th>
       <td>{t.units.length}</td>
-      <td>{wide ? <Health hp={t.worst} best={Math.max(...t.units.map((u) => u.hp))} danger={t.danger && !watching} touch={touch} /> : <Hurt n={t.units.filter((u) => u.hp < HURT_BELOW).length} danger={t.danger && !watching} touch={touch} />}</td>
-      {wide && <><td className="ea-class">{t.class}</td><td className="ea-era">{eraName(t.era)}</td></>}
+      <td><Health hp={t.worst} best={Math.max(...t.units.map((u) => u.hp))} danger={t.danger && !watching} touch={touch} /></td>
+      <td className="ea-class">{t.class}</td><td className="ea-era">{eraName(t.era)}</td>
       {!watching && <td className="ea-waiting"><div>
         {t.waiting > 0 ? <b>{t.waiting}</b> : t.rested && inRow && <span><Icon name="ui-check" size={13} className="ui-mark" label={RESTING[t.rested.order].replace(':', '')} /> {t.rested.units.length}</span>}
         {!locked && inRow && restable && t.rest && <RestButton r={t.rest} name={t.name} waiting={t.waiting} touch={touch} onRest={rest} />}
@@ -119,7 +117,7 @@ function TypeRows({ t, view, chips, noGold, locked, watching, touch, wide, span,
     </div></td></tr>)}
     {shown.map((u) => <tr key={u.to} className="ea-up"><td colSpan={span}><UpgradeLine u={u} name={t.name} open={open} chips={chips} noGold={noGold} locked={locked} touch={touch} onUpgrade={() => all(u.to)} /></td></tr>)}
     {open && t.heldBack.map((text) => <tr key={text} className="ea-up"><td colSpan={span}><small><Amounts text={text} /></small></td></tr>)}
-    {open && t.units.map((u) => <UnitRow key={u.id} u={u} type={t} locked={locked} noGold={noGold} wide={wide} watching={watching} touch={touch} then={then} onUndo={() => undo([u], `[data-unit="${u.id}"] .link`)} />)}
+    {open && t.units.map((u) => <UnitRow key={u.id} u={u} type={t} locked={locked} noGold={noGold} watching={watching} touch={touch} then={then} onUndo={() => undo([u], `[data-unit="${u.id}"] .link`)} />)}
   </tbody>;
 }
 
@@ -195,9 +193,8 @@ function Health({ hp, best = hp, danger, touch }: { hp: number; best?: number; d
   const figure = (n: number) => <span className={n < HURT_BELOW ? 'neg' : n === 100 && best === hp ? 'ea-full' : undefined}>{n}</span>;
   return <Why touch={touch} text={danger ? DANGER : ''}>{danger && <Danger />}{figure(hp)}{best > hp && <>–{figure(best)}</>}</Why>;
 }
-const Hurt = ({ n, danger, touch }: { n: number; danger: boolean; touch: boolean }) => <Why touch={touch} text={danger ? DANGER : n ? `Under ${HURT_BELOW} of 100 health.` : ''}>{danger && <Danger />}{n > 0 && `${n} hurt`}</Why>;
 
-function UnitRow({ u, type, locked, noGold, wide, watching, touch, then, onUndo }: { watching: boolean; touch: boolean; then: (selector: string) => void; u: ArmyUnit; type: ArmyType; locked: boolean; noGold: boolean; wide: boolean; onUndo: () => void }) {
+function UnitRow({ u, type, locked, noGold, watching, touch, then, onUndo }: { watching: boolean; touch: boolean; then: (selector: string) => void; u: ArmyUnit; type: ArmyType; locked: boolean; noGold: boolean; onUndo: () => void }) {
   const show = () => {
     const s = useGame.getState();
     // The same way in as Return and This Turn; a unit with nothing to decide is only selected. Both go to the close map.
@@ -220,7 +217,7 @@ function UnitRow({ u, type, locked, noGold, wide, watching, touch, then, onUndo 
     {/* Someone who only watches has no Waiting column. */}
     <td className="ea-status">{watching && status}</td>
     <td><Health hp={u.hp} danger={u.danger && !watching} touch={touch} /></td>
-    {wide && <td colSpan={2} className="ea-why">{why}</td>}
+    <td colSpan={2} className="ea-why">{why}</td>
     {!watching && <td className="ea-status">{u.waits || failed ? <b>{status}</b> : status}</td>}
   </tr>;
 }

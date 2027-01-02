@@ -8,7 +8,7 @@ import { EMPIRE_AGE } from './empireUnlock';
 import { handleOverlayKey, notePointerDown, returnFocusAfterPointer } from './gameplayKeys';
 import { onGo, shareShown, useEmpire } from './map/empire';
 import { showEmpire, showGood, showTrade } from './map/empireOpen';
-import { closePanel, handOver, keepPanel, openPanel, quietly, resetPanel, slide, toggleCities, useEmpirePanel } from './map/empirePanelShown';
+import { closePanel, keepPanel, openPanel, quietly, resetPanel, slide, toggleCities, useEmpirePanel } from './map/empirePanelShown';
 import { EmpireView } from './map/EmpireView';
 import EmpireTrade from './map/EmpireTrade';
 import { useMissionsUi } from './missions/state';
@@ -60,44 +60,38 @@ afterEach(() => {
 });
 
 describe('where it opens', () => {
-  it.each([['3D', true], ['2D', false]])('before the Industrial Age, two sections beside the %s map', (_, ready) => {
+  it.each([['3D', true], ['2D', false]])('before the Industrial Age, all five sections open in the workspace on the %s map without moving the camera', (_, ready) => {
     start(EMPIRE_AGE - 1, ready);
     expect(screen.getByTestId('cities-button').title).toBe('Your cities and army (C)');
     key('c');
-    expect(tabs()).toEqual(['Cities', 'Army']);
+    expect(tabs()).toEqual(['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy']);
     act(() => { showGood('Iron', 'sell'); });
-    expect(tabs()).toEqual(['Diplomacy', 'Trade']);
+    expect(tabs()).toEqual(['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy']);
     expect([panel().section, state().marketDraft]).toEqual(['Trade', { kind: 'Iron', side: 'sell' }]);
     expect(went).not.toHaveBeenCalled();
   });
-  it('from the Industrial Age the 3D map zooms out for Diplomacy and Cities, while Trade stays beside the close map', () => {
+  it('from the Industrial Age opening any section on the 3D map opens the workspace without zooming out', () => {
     start(EMPIRE_AGE, true);
     act(() => { showGood('Iron', 'sell'); });
     expect(went).not.toHaveBeenCalled();
     expect([panel().section, panel().beside, state().marketDraft]).toEqual(['Trade', true, { kind: 'Iron', side: 'sell' }]);
     expect(tabs()).toEqual(['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy']);
-    // Switching tabs inside the open side panel stays beside the map.
     fireEvent.click(document.querySelector<HTMLElement>('.ep-nav [data-section="Diplomacy"]')!);
     expect(went).not.toHaveBeenCalled();
     expect([panel().section, panel().beside]).toEqual(['Diplomacy', true]);
-    // Asking for Cities or Diplomacy from outside the panel zooms out even while Trade is open beside the map.
     act(() => { showGood('Iron', 'sell'); });
-    expect(panel().beside).toBe(true);
     act(toggleCities);
-    expect(went).toHaveBeenCalledWith(true);
-    expect(panel().section).toBe('Cities');
-    went.mockClear();
-    act(() => { showGood('Iron', 'sell'); });
+    expect(went).not.toHaveBeenCalled();
+    expect([panel().section, panel().beside]).toEqual(['Cities', true]);
     act(() => { showEmpire(1); });
-    expect(went).toHaveBeenCalledWith(true);
-    expect([panel().section, state().diplomacyTeam]).toEqual(['Diplomacy', 1]);
-    went.mockClear();
+    expect(went).not.toHaveBeenCalled();
+    expect([panel().section, panel().beside, state().diplomacyTeam]).toEqual(['Diplomacy', true, 1]);
     act(closePanel);
     act(() => { showEmpire(1); });
-    expect(went).toHaveBeenCalledWith(true);
-    expect([panel().section, panel().beside, state().diplomacyTeam]).toEqual(['Diplomacy', false, 1]);
+    expect(went).not.toHaveBeenCalled();
+    expect([panel().section, panel().beside, state().diplomacyTeam]).toEqual(['Diplomacy', true, 1]);
   });
-  it('in-panel links (running deals and Overview portraits) stay beside the close 3D map without zooming out', () => {
+  it('in-panel links (running deals and Overview portraits) open the workspace without zooming out', () => {
     const rival = view.players.find((p) => p.team !== view.team)!.team;
     view = {
       ...view,
@@ -119,19 +113,25 @@ describe('where it opens', () => {
     fireEvent.click(dealRow);
     expect(went).not.toHaveBeenCalled();
     expect([panel().section, panel().beside, state().diplomacyTeam]).toEqual(['Diplomacy', true, rival]);
-    // Clicking a rival portrait in Overview's in-panel race stays beside the map too.
+    // Clicking a rival portrait in Overview's in-panel race stays without zooming out too.
     act(() => { showTrade(); });
     const rivalPortrait = screen.getByTestId(`leader-ribbon-team-${rival}`);
     fireEvent.click(rivalPortrait);
     expect(went).not.toHaveBeenCalled();
     expect([panel().section, panel().beside, state().diplomacyTeam]).toEqual(['Diplomacy', true, rival]);
   });
-  it('stays in the Empire view when Trade opens from inside it', () => {
+  it('on the Empire zoom map, Overview shows clear section buttons (no tabs) and opening any section opens the workspace without moving the camera', () => {
     start(EMPIRE_AGE, true);
     act(() => { useEmpire.setState({ empire: true }); shareShown(1); });
+    expect(tabs()).toEqual(['Cities', 'Army', 'Trade', 'Diplomacy']);
+    expect(document.querySelector('.ep-nav [aria-current]')).toBeNull();
     act(() => { showGood('Steel', 'buy'); });
     expect(went).not.toHaveBeenCalled();
-    expect([panel().section, panel().beside, state().marketDraft]).toEqual(['Trade', false, { kind: 'Steel', side: 'buy' }]);
+    expect([panel().section, panel().beside, state().marketDraft]).toEqual(['Trade', true, { kind: 'Steel', side: 'buy' }]);
+    expect(tabs()).toEqual(['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy']);
+    act(closePanel);
+    expect([panel().beside, panel().shown]).toEqual([false, true]);
+    expect(tabs()).toEqual(['Cities', 'Army', 'Trade', 'Diplomacy']);
   });
   it('on the 2D map it has all five then', () => {
     start(EMPIRE_AGE, false);
@@ -191,7 +191,7 @@ describe('how it closes', () => {
     key('Escape');
     expect(document.activeElement).toBe(button);
   });
-  it('leaves the keyboard with the map after a mouse click, and keeps its two sections until it is gone', async () => {
+  it('leaves the keyboard with the map after a mouse click, and keeps its sections until it is gone', async () => {
     still = false;
     start(2, false);
     const button = screen.getByTestId('cities-button');
@@ -200,7 +200,7 @@ describe('how it closes', () => {
     await vi.waitFor(() => expect(slide.k).toBe(1));
     expect(document.activeElement?.matches('[data-game-map]')).toBe(true);
     act(closePanel);
-    expect(tabs()).toEqual(['Cities', 'Army']);
+    expect(tabs()).toEqual(['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy']);
     await vi.waitFor(() => expect(panel().shown).toBe(false));
   });
   it.each([
@@ -208,6 +208,8 @@ describe('how it closes', () => {
     ['a place is shown on the map', () => state().jumpTo(unit().pos, true)],
     ['a tile is picked', () => useGame.setState({ mode: 'move' } as never)],
     ['a mission’s city is picked', () => useMissionsUi.setState({ picking: {} as never })],
+    ['the player marks Ready to end the turn', () => useGame.setState({ ready: [true] })],
+    ['a new turn arrives', () => useGame.setState({ views: [{ ...view, turn: view.turn + 1 }] })],
   ])('when %s', (_, act_) => {
     start(2, false);
     act(toggleCities);
@@ -248,18 +250,19 @@ describe('how it closes', () => {
       expect(panel().beside).toBe(true);
     } finally { window.innerWidth = width; }
   });
-  it('C goes back to the close map it was pressed on, and to the Overview from a list reached in the Empire view', () => {
+  it('C toggles the Cities workspace without moving the camera in either view', () => {
     start(EMPIRE_AGE, true);
     act(toggleCities);
-    expect(went).toHaveBeenLastCalledWith(true);
-    act(() => useEmpire.setState({ empire: true }));
+    expect(went).not.toHaveBeenCalled();
+    expect([panel().section, panel().beside]).toEqual(['Cities', true]);
     act(toggleCities);
-    expect(went).toHaveBeenLastCalledWith(false);
-    went.mockClear();
-    act(() => { openPanel('Army'); });
+    expect(went).not.toHaveBeenCalled();
+    expect(panel().beside).toBe(false);
+    act(() => { useEmpire.setState({ empire: true }); shareShown(1); });
     act(toggleCities);
+    expect([panel().section, panel().beside]).toEqual(['Cities', true]);
     act(toggleCities);
-    expect([panel().section, went.mock.calls]).toEqual(['Overview', []]);
+    expect([panel().beside, panel().shown, went.mock.calls]).toEqual([false, true, []]);
   });
   it('stays when a city is chosen, and when the game moves the map by itself', () => {
     start(2, false);
@@ -321,18 +324,23 @@ describe('Return', () => {
 });
 
 describe('from one map to the other', () => {
-  it('keeps what is open there when the 2D map takes over, and gives it to the Empire view once that is in', () => {
+  it('keeps the workspace open when changing between 3D and 2D maps, without opening it from the Overview column alone', () => {
     start(EMPIRE_AGE, true);
     act(() => { shareShown(1); });
+    // On the Empire Overview column (beside: false), retiring/restarting the 3D map does not open the workspace by itself.
+    act(() => { keepPanel(); shareShown(0); useEmpire.setState({ ready: false }); });
+    expect(panel().beside).toBe(false);
+    act(() => { useEmpire.setState({ ready: true }); shareShown(1); });
+    expect(panel()).toMatchObject({ beside: false, shown: true });
+    // Once the workspace itself is open, switching 3D -> 2D -> 3D keeps it open on the same section.
     act(() => { showGood('Iron', 'sell'); });
     act(() => { keepPanel(); shareShown(0); useEmpire.setState({ ready: false }); });
     expect(panel()).toMatchObject({ beside: true, shown: true, section: 'Trade' });
     expect(state().marketDraft).toEqual({ kind: 'Iron', side: 'sell' });
     act(() => { useEmpire.setState({ ready: true }); shareShown(1); });
-    expect(panel()).toMatchObject({ beside: false, shown: true, section: 'Trade' });
-    expect(slide.k).toBe(0);
+    expect(panel()).toMatchObject({ beside: true, shown: true, section: 'Trade' });
     expect(document.querySelectorAll('.ep-body')).toHaveLength(1);
-    act(closePanel); act(handOver);
+    act(closePanel);
   });
 });
 
@@ -358,12 +366,12 @@ describe('beside the desktop frame’s rail', () => {
     act(() => { fireEvent.click(document.querySelector('.d-face')!); });
     expect([!!rail(), panel().beside]).toEqual([true, false]);
   });
-  it('in the Empire view its lists are in the Overview', () => {
+  it('in the Empire view its lists are in the Overview column', () => {
     desk(EMPIRE_AGE, true);
     act(() => { useEmpire.setState({ empire: true }); shareShown(1); });
     act(() => { openPanel('Army'); });
     list();
-    expect([rail(), panel().section]).toEqual([null, 'Overview']);
+    expect([rail(), panel().beside]).toEqual([null, false]);
   });
 });
 

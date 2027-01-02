@@ -12,6 +12,7 @@ import { thousands } from '../score';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import type { Order, OrderError, PlayerView } from '../types';
 import { BreakdownTable, Icon, signed } from '../ui/bits';
+import { Kbd } from '../ui/index';
 import { FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
 import { PaymentAlerts } from '../ui/PeacePayments';
 import { OnlineSeats, TurnMore } from '../ui/SeatBar';
@@ -29,7 +30,7 @@ import { WearyAlerts } from '../ui/WearyAlerts';
 import { EmpireArmy } from './EmpireArmy';
 import { EmpireCities } from './EmpireCities';
 import { Needs } from './EmpireNeeds';
-import { openSection, SECTION_NAMES, sectionsNow, useEmpirePanel, type SectionName } from './empirePanelShown';
+import { openPanel, openSection, SECTION_NAMES, sectionsNow, useEmpirePanel, type SectionName } from './empirePanelShown';
 import { DiplomacySection, TradeSection } from './EmpireSections';
 import { useDecisions } from './useDecisions';
 
@@ -46,24 +47,29 @@ const SECTION: Record<SectionName, { Body: (props: { view: PlayerView }) => Reac
 const SECTIONS = SECTION_NAMES.map((name) => ({ name, ...SECTION[name] }));
 const NO_ORDERS: Order[] = [], NO_ERRORS: OrderError[] = [];
 
-export function EmpirePanel({ view, only, onClose }: { view: PlayerView; /** The sections it has now, with this one open. */ only?: (section: SectionName) => readonly SectionName[]; /** Beside a map it can be closed. */ onClose?: () => void }) {
+export function EmpirePanel({ view, mode = 'workspace', only, onClose }: { view: PlayerView; /** Full-screen workspace with top navigation, or the Empire map's 352 px Overview column with launch buttons. */ mode?: 'workspace' | 'overview'; /** The sections it has now. */ only?: () => readonly SectionName[]; /** In the workspace it can be closed. */ onClose?: () => void }) {
   const section = useEmpirePanel((s) => s.section), body = useRef<HTMLDivElement>(null);
   const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS, decisions = useDecisions(view), alarms = useCityAlarms();
   const errors = useGame((s) => s.errors[s.seat]) ?? NO_ERRORS, god = useGame(isGodView);
   const observing = useGame((s) => s.observer.active), watching = useGame(isReadOnlyObserver);
-  const sections = (only?.(section) ?? sectionsNow(section, true, god)).map((name) => ({ name, ...SECTION[name] })), { name: open, Body } = sections.find((x) => x.name === section) ?? sections[0] ?? SECTIONS[0]!;
+  const sections = (only?.() ?? sectionsNow(god)).map((name) => ({ name, ...SECTION[name] }));
+  const overviewOnly = mode === 'overview';
+  const { name: open, Body } = overviewOnly ? { name: 'Overview' as SectionName, Body: Overview } : (sections.find((x) => x.name === section) ?? sections[0] ?? SECTIONS[0]!);
+  const launch = sections.filter((s) => s.name !== 'Overview');
   const touch = useCoarsePointer();
-  useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open]);
+  useLayoutEffect(() => { body.current?.scrollTo?.(0, 0); }, [open, overviewOnly]);
   const counts = useMemo(() => {
     const told = { view, orders: acceptedOrders(orders, errors), decisions, alarms, watching };
     return new Map(SECTIONS.map((x) => [x.name, x.count?.(told) ?? 0]));
   }, [view, orders, errors, decisions, alarms, watching]);
   return <>
-    <nav className="ep-nav" aria-label="Sections">
+    {overviewOnly ? <nav className="ep-nav ep-launch" aria-label="Manage empire">
+      {launch.map(({ name }) => { const n = counts.get(name)!; return <button key={name} type="button" data-section={name} onClick={() => openPanel(name)}>{name}{n > 0 && <b className="ep-count" aria-label={`${n} ${n === 1 ? 'needs' : 'need'} you`}>{n}</b>}</button>; })}
+    </nav> : <nav className="ep-nav" aria-label="Sections">
       {sections.map(({ name }) => { const n = counts.get(name)!; return <button key={name} type="button" data-section={name} aria-current={name === open ? 'page' : undefined} onClick={() => openSection(name)}>{name}{n > 0 && <b className="ep-count" aria-label={`${n} ${n === 1 ? 'needs' : 'need'} you`}>{n}</b>}</button>; })}
-      {onClose && <button type="button" className="ep-close" aria-label="Close" title={touch ? undefined : 'Close (Esc)'} onClick={onClose}>×</button>}
-    </nav>
-    <div ref={body} className="ep-body"><Body view={view} /></div>
+      {onClose && <button type="button" className="ep-close" aria-label="Close" title={touch ? undefined : 'Close (Esc)'} onClick={onClose}>{touch ? '×' : <>Close <Kbd>Esc</Kbd></>}</button>}
+    </nav>}
+    <div ref={body} className="ep-body" data-section={open}><Body view={view} /></div>
     {/* Someone who only watches has it in the turn button's place (`ui/SeatBar.tsx`). */}
     {!observing && <LastTurnButton className="ep-report" />}
   </>;

@@ -2,7 +2,7 @@ import { DISCOVERY_IDS } from './advisorDiscovery';
 import { withThe } from '../resources';
 import { possessiveName } from '../plural';
 import { describe, expect, it, vi } from 'vitest';
-import { EMPIRE_INTRO, SECTIONS_INTRO } from './advisorTips';
+import { EMPIRE_INTRO } from './advisorTips';
 import * as cityFire from '../cityFire';
 import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
 import { nextStep, pendingDecisions } from '../turnFlow';
@@ -228,11 +228,9 @@ describe('one decision at a time', () => {
     expect(built?.steps[0].target).toEqual({ kind: 'control', name: 'research' });
     expect(advisorSuggestion(next, [...seen, card!.id], [])?.id).not.toBe(card!.id);
     expect(advisorSuggestion({ ...next, eraUp: undefined }, seen, [])?.id).not.toBe(card!.id);
-    // The turn he introduces the Empire view, or the sections, it waits.
-    for (const intro of [EMPIRE_INTRO, SECTIONS_INTRO]) {
-      expect(advisorSuggestion(next, seen, [], {}, { [intro]: view.turn })).toBeNull();
-      expect(advisorSuggestion(next, seen, [], {}, { [intro]: view.turn - 1 })?.id).toBe(card!.id);
-    }
+    // The turn he introduces the Empire view, it waits.
+    expect(advisorSuggestion(next, seen, [], {}, { [EMPIRE_INTRO]: view.turn })).toBeNull();
+    expect(advisorSuggestion(next, seen, [], {}, { [EMPIRE_INTRO]: view.turn - 1 })?.id).toBe(card!.id);
     expect(advisorSuggestion({ ...next, eraUp: { era: 1, hash: 'first' } }, seen, [])?.id).not.toMatch(/^era:/);
     expect(advisorSuggestion({ ...next, eraUp: { era: 3, hash: 'other' } }, seen, [])?.id).not.toMatch(/^era:/);
   });
@@ -2079,6 +2077,35 @@ describe('turn-scoped advisor state & new-game resets', () => {
       useAdvisor.setState({ locks: {}, tips: {}, gameKey: null, lastObservedTurn: null });
       vi.unstubAllGlobals();
     }
+  });
+
+  it('waits on map tiles and hidden map/unit controls while the full-screen workspace is open, but keeps open city-panel steps', async () => {
+    const { city, unit, plan, ctx } = await opening();
+    const open = ctx();
+    // On turn 1 with nothing selected, welcome (about panning the map) and city/unit tile steps wait while the workspace covers the map;
+    // Research (in the top bar) is still reachable and takes its place.
+    const inWs = advisorSuggestion({ ...open, workspaceOpen: true }, [], []);
+    expect(inWs?.id).toBe('research');
+    expect(inWs?.steps[inWs.current]?.target).toEqual({ kind: 'control', name: 'research' });
+
+    // Once research is chosen, with nothing selected and only unit/city map-tile steps left, no covered tile step shows.
+    const researchOrder = plan.find((o) => o.type === 'SetResearch')!;
+    const afterResearch = advisorSuggestion({ ...ctx([researchOrder]), workspaceOpen: true }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
+    expect(afterResearch?.steps[afterResearch.current]?.target?.kind).not.toBe('tile');
+    expect(afterResearch?.id).not.toBe(`unit:${unit.id}`);
+    expect(afterResearch?.id).not.toBe(`city:${city.id}`);
+
+    // With the city panel open beside Cities, step 1 targets a build button in the visible city panel and stays shown.
+    const withCity = advisorSuggestion({ ...ctx([researchOrder], { kind: 'city', id: city.id }), workspaceOpen: true }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
+    expect(withCity?.id).toBe(`city:${city.id}`);
+    expect(withCity?.steps[withCity.current]?.target).toMatchObject({ kind: 'control', name: 'build' });
+
+    // A Diplomacy-targeted suggestion (such as war weariness) stays active while the workspace is open (so Relations can ring the Empires tab).
+    const rival = open.view.players.find((p) => p.team !== open.view.team)!;
+    const wearyView = { ...open.view, diplomacy: { ...open.view.diplomacy, limited: { target: 3, memory: 20, gold_percent: 20, wars: [{ enemy: rival.team, mine: { total: 40, turns: 10, units: 0, cities: 0 }, theirs: { total: 0, turns: 0, units: 0, cities: 0 } }] } } };
+    const inDiplomacy = advisorSuggestion({ ...ctx([researchOrder]), view: wearyView, workspaceOpen: true }, ['welcome', 'report', 'howToWin', 'researchQueue'], []);
+    expect(inDiplomacy?.id).toBe('warWeariness');
+    expect(inDiplomacy?.steps[inDiplomacy.current]?.target).toMatchObject({ kind: 'control', name: 'diplomacy', value: String(rival.team) });
   });
 });
 

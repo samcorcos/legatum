@@ -1,7 +1,7 @@
-// The page's part of the Empire map (`empire.ts`), an experiment: the two buttons, which never move, and the side panel, which
-// slides in last. The panel follows the zoom itself, so it is moved by the map's own frame and not by a clock.
-// The same panel stands beside the close and the 2D map, where the player opens and closes it (`empirePanelShown.ts`).
-import { useEffect, useRef } from 'react';
+// The page's part of the Empire map (`empire.ts`) and the full-screen Empire Management workspace (#4798, #5377):
+// the two map buttons (Tactical | Empire), and `.empire-panel` — a 352 px Overview column that slides in with the
+// zoom on the Empire map, or the full-screen workspace when any section is opened (`empirePanelShown.ts`).
+import { useEffect, useRef, useState } from 'react';
 import { empireLockText, useEmpireOpen } from '../empireUnlock';
 import { useCombatFx } from '../feel';
 import { isGodView, isReadOnlyObserver, useGame } from '../store';
@@ -9,31 +9,39 @@ import { decisionHex } from '../turnFlow';
 import { useEmpireNew, useIntroducing } from '../ui/empireIntro';
 import { Tip } from '../ui/Tip';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
-import { followShare, goTo, PANEL_W, panelWidth, setPanelWidth, useEmpire, WIDE_W } from './empire';
+import { followShare, goTo, PANEL_W, setPanelWidth, useEmpire } from './empire';
 import { EmpirePanel } from './EmpirePanel';
-import { closePanel, handOver, openSection, resetPanel, sectionsNow, slide, takeKeys, useEmpirePanel, useWideFits, watchTheMap } from './empirePanelShown';
+import { closePanel, openSection, resetPanel, sectionsNow, slide, takeKeys, useEmpirePanel, watchTheMap } from './empirePanelShown';
 import { stage, STAGES } from './empireStages';
 import './empire.css';
-
-/** The two map buttons stand beside the panel as far as it is out (`k`), and where the close map has them once it is gone, however wide it was. */
-const placeButtons = (game: HTMLElement, k: number) => game.style.setProperty('--ep-beside', `${Math.round(PANEL_W + (panelWidth() - PANEL_W) * k)}px`);
 
 export function EmpireView() {
   const { ready, empire } = useEmpire();
   const shown = useEmpirePanel((s) => s.shown);
+  const beside = useEmpirePanel((s) => s.beside);
+  // Keep workspace layout active while fading out over the Tactical/2D map so it never snaps to 352 px mid-fade.
+  const [workspaceVis, setWorkspaceVis] = useState(beside);
   const view = useGame((s) => s.views?.[s.seat] ?? null), watching = useGame(isReadOnlyObserver);
-  const panel = useRef<HTMLElement>(null), drawn = useRef(0);
+  const panel = useRef<HTMLElement>(null), wsRef = useRef(workspaceVis), empireRef = useRef(empire);
+  wsRef.current = workspaceVis;
+  empireRef.current = empire;
   const draw = useRef<() => void>(() => {});
   useEffect(() => {
     let share = 0;
     const paint = () => {
       const node = panel.current, game = node?.closest<HTMLElement>('.game');
       if (!node || !game) return;
-      const k = Math.max(stage(share, ...STAGES.panel), slide.k);
-      node.style.transform = `translate3d(${((1 - k) * (panelWidth() + 16)).toFixed(2)}px, 0, 0)`;
+      const inWs = useEmpirePanel.getState().beside || wsRef.current;
+      const mapK = stage(share, ...STAGES.panel);
+      const k = Math.max(mapK, slide.k);
+      if (inWs) {
+        node.style.transform = 'translate3d(0px, 0, 0)';
+        node.style.opacity = useEmpirePanel.getState().beside || !empireRef.current ? String(slide.k) : '';
+      } else {
+        node.style.transform = `translate3d(${((1 - k) * (PANEL_W + 16)).toFixed(2)}px, 0, 0)`;
+        node.style.opacity = '';
+      }
       node.style.visibility = k ? 'visible' : 'hidden';
-      drawn.current = k;
-      placeButtons(game, k);
       if (useEmpirePanel.getState().shown !== k > 0) useEmpirePanel.setState({ shown: k > 0 });
       // What only the map needs makes room: the small map, the race under which the panel comes in, and This Turn, which is part of the panel.
       const less = 1 - Math.max(stage(share, 0.5, STAGES.panel[0]), slide.k);
@@ -41,52 +49,50 @@ export function EmpireView() {
         part.style.opacity = share || slide.k ? String(less) : '';
         part.style.visibility = less ? '' : 'hidden';
       }
-      // `shown`: This Turn has just been drawn again beside the turn button.
     };
     draw.current = paint;
     return followShare((e) => {
       share = e;
-      if (e === 1 && useEmpirePanel.getState().beside) handOver();
       paint();
     });
   }, [ready, shown, !!view]);
-  // Beside a map it comes in and goes by itself.
-  const beside = useEmpirePanel((s) => s.beside);
+  // The full-screen workspace fades in and out over whichever map is underneath, without moving the camera.
   useEffect(() => {
+    if (beside) {
+      wsRef.current = true;
+      setWorkspaceVis(true);
+    } else if (empire) {
+      // Returning directly to the Empire map's 352 px Overview column.
+      slide.k = 0;
+      wsRef.current = false;
+      setWorkspaceVis(false);
+      draw.current();
+      return;
+    }
     const from = slide.k, to = beside ? 1 : 0, began = performance.now(), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     let frame = 0;
     const step = (t: number) => {
       const k = still ? 1 : Math.max(0, Math.min(1, (t - began) / 180));
       slide.k = from + (to - from) * k * k * (3 - 2 * k);
+      if (!beside && slide.k === 0) {
+        wsRef.current = false;
+        setWorkspaceVis(false);
+      }
       draw.current();
       if (k < 1) frame = requestAnimationFrame(step);
     };
-    if (from !== to) step(began); else draw.current();
+    if (from !== to) step(began);
+    else {
+      if (!beside) { wsRef.current = false; setWorkspaceVis(false); }
+      draw.current();
+    }
     return () => cancelAnimationFrame(frame);
-  }, [beside]);
+  }, [beside, empire]);
   useEffect(() => { if (shown && beside) takeKeys(); }, [shown, beside]);
   useEffect(watchTheMap, []);
   // Another game starts with the panel as it first was.
   const client = useGame((s) => s.client);
   useEffect(() => () => { resetPanel(); setPanelWidth(PANEL_W); }, [client]);
-  // Every column of Cities, Army, or the Diplomacy Relations table takes a wider panel. The map makes room as it grows, in the same frame.
-  const god = useGame(isGodView), fits = useWideFits(), diploTeam = useGame((s) => s.diplomacyTeam);
-  const wide = useEmpirePanel((s) => s.wide && (s.section === 'Cities' || s.section === 'Army' || (s.section === 'Diplomacy' && !!s.relations && diploTeam === null))) && fits && !god;
-  useEffect(() => {
-    const from = panelWidth(), to = wide ? WIDE_W : PANEL_W, began = performance.now(), still = !shown || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let frame = 0;
-    const step = (t: number) => {
-      const k = still ? 1 : Math.max(0, Math.min(1, (t - began) / 240)), w = Math.round(from + (to - from) * k * k * (3 - 2 * k));
-      setPanelWidth(w);
-      const game = panel.current?.closest<HTMLElement>('.game');
-      game?.style.setProperty('--ep-w', `${w}px`);
-      if (game) placeButtons(game, drawn.current);
-      if (k < 1) frame = requestAnimationFrame(step);
-    };
-    if (from !== to) step(began);
-    else panel.current?.closest<HTMLElement>('.game')?.style.setProperty('--ep-w', `${to}px`);
-    return () => cancelAnimationFrame(frame);
-  }, [wide, shown]);
   // The turn button keeps its place over the panel's foot, however tall it is.
   useEffect(() => {
     const dock = panel.current?.closest('.game')?.querySelector<HTMLElement>('.turn-action-dock');
@@ -101,12 +107,10 @@ export function EmpireView() {
     const s = useGame.getState(), at = decisionHex(s.views?.[s.seat], s.selection);
     if (picking && empire && at) s.jumpTo(at);
   }, [picking]); // eslint-disable-line react-hooks/exhaustive-deps
+  const god = useGame(isGodView);
   const touch = useCoarsePointer(), open = useEmpireOpen(), fresh = useEmpireNew(), introducing = useIntroducing(), moves = useCombatFx((s) => s.enabled);
-  // A game gone back to an earlier Age has no Overview beside its map.
-  const gone = beside && !open && useEmpirePanel.getState().section === 'Overview';
-  useEffect(() => { if (gone) closePanel(); }, [gone]);
   // From one empire's cities or army to God view, which has neither.
-  useEffect(() => { if (god && !sectionsNow('Overview', true, true).includes(useEmpirePanel.getState().section)) openSection('Overview'); }, [god]);
+  useEffect(() => { if (god && !sectionsNow(true).includes(useEmpirePanel.getState().section)) openSection('Overview'); }, [god]);
   const ask = useEmpirePanel((s) => s.ask);
   useEffect(() => {
     if (!ask) return;
@@ -116,6 +120,7 @@ export function EmpireView() {
     return () => clearTimeout(timer);
   }, [ask, god]);
   if (!view) return null;
+  const isWorkspace = beside || workspaceVis;
   return (
     <>
       {ask && god && <div className="toast pick-empire" role="status" data-testid="pick-an-empire">{ask}</div>}
@@ -127,8 +132,8 @@ export function EmpireView() {
             Empire<span className="sr-only">, locked</span>
           </Tip>}
       </div>}
-      <aside ref={panel} className="empire-panel" aria-label={watching ? 'Empire' : 'Your empire'} aria-hidden={!empire && !beside} data-beside={beside || undefined} data-dismissible={beside ? 'panel' : undefined}>
-        {shown && <EmpirePanel view={view} only={(section) => sectionsNow(section, open, god)} onClose={beside ? closePanel : undefined} />}
+      <aside ref={panel} className="empire-panel" aria-label={watching ? 'Empire' : 'Your empire'} aria-hidden={!empire && !beside} data-beside={beside || undefined} data-workspace={isWorkspace || undefined} data-dismissible={beside ? 'panel' : undefined}>
+        {shown && <EmpirePanel view={view} mode={isWorkspace ? 'workspace' : 'overview'} only={() => sectionsNow(god)} onClose={beside ? closePanel : undefined} />}
       </aside>
     </>
   );

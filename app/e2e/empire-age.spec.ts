@@ -1,4 +1,4 @@
-// When the sections beside the map become five (#4798, #5068), with the address every player has. Nothing here sets the Age: the game does.
+// All five sections open in the workspace from turn 1 (#4798, #5068, #5377), before and after the Industrial Age unlocks the Empire zoom map.
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { clearOverlays } from '../e2e-hosted/clearOverlays';
@@ -9,26 +9,26 @@ import { startOnline } from './startOnline';
 import type { PlayerView } from '../src/types';
 
 type Game = Window & { legatum: { getState(): { views: PlayerView[]; seat: number; select(s: null): void } } };
-const PAIR = [/^Cities/, /^Army/], FIVE = [/^Overview/, /^Cities/, /^Army/, /^Trade/, /^Diplomacy/];
+const FIVE = [/^Overview/, /^Cities/, /^Army/, /^Trade/, /^Diplomacy/];
 const age = (page: Page) => page.evaluate(() => { const s = (window as unknown as Game).legatum.getState(); return s.views[s.seat]!.world_age ?? 1; });
-/** C opens the sections. */
-async function sections(page: Page, names: RegExp[]) {
+/** C opens the workspace with all five sections. */
+async function sections(page: Page) {
   await page.evaluate(() => (window as unknown as Game).legatum.getState().select(null));
   await page.getByTestId('cities-button').click();
-  await expect(page.locator('.ep-nav > [data-section]')).toHaveText(names);
+  await expect(page.locator('.ep-nav > [data-section]')).toHaveText(FIVE);
   await expect(page.getByTestId('empire-city').first()).toBeVisible();
 }
 test.use({ viewport: { width: 1000, height: 600 } });
 test.setTimeout(120_000);
 
-for (const [name, save, turn, names, open] of [
-  ['before the Industrial Age', 'p892-alliance-loop-t20', 20, PAIR, false],
-  ['after it began', 'p892-race-panel-t203', 203, FIVE, true],
+for (const [name, save, turn, open] of [
+  ['before the Industrial Age', 'p892-alliance-loop-t20', 20, false],
+  ['after it began', 'p892-race-panel-t203', 203, true],
 ] as const) test(`a game saved ${name}`, async ({ page }) => {
   await openSaveFile(page, `${save}.current.legatum.gz`, { waitTurn: turn, timeout: 90_000 });
   await clearOverlays(page);
   expect(await age(page) >= 5).toBe(open);
-  await sections(page, [...names]);
+  await sections(page);
 });
 
 test('a new game, and a game between AI empires to watch', async ({ page }) => {
@@ -44,20 +44,20 @@ test('a new game, and a game between AI empires to watch', async ({ page }) => {
   await expect(page.getByTestId('observer-bar')).toBeVisible({ timeout: 60_000 });
   await page.getByTestId('obs-perspective').selectOption({ index: 2 });
   expect(await age(page)).toBe(1);
-  await sections(page, FIVE);
+  await sections(page);
 
   await start(/^Start game/);
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
   expect(await age(page)).toBe(1);
-  await sections(page, PAIR);
+  await sections(page);
   await page.keyboard.press('Escape');
   await openDiplomacy(page);
-  await expect(page.locator('.ep-nav > [data-section]')).toHaveText([/^Diplomacy/, /^Trade/]);
+  await expect(page.locator('.ep-nav > [data-section]')).toHaveText(FIVE);
 });
 
 test('the first turn of an online game, for the host and for the guest', async ({ page: host, guestPage: guest, relay }) => {
   expect(relay).toBeTruthy();
   for (const p of [host, guest]) await disableHints(p);
   await startOnline(host, guest);
-  for (const p of [host, guest]) { expect(await age(p)).toBe(1); await sections(p, PAIR); }
+  for (const p of [host, guest]) { expect(await age(p)).toBe(1); await sections(p); }
 });

@@ -109,7 +109,7 @@
 
 /* ── Rail ── */
 .d-rail { position: absolute; top: var(--d-strip); right: 0; bottom: var(--d-console); width: var(--d-rail); z-index: 4; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--ink); color: var(--ink); }
-/* The panel of sections stands above the console, which has the turn report's button. */
+/* The Empire panel and workspace stand above the console, which has the turn report's button. */
 .game.desk-game .empire-panel { bottom: var(--d-console); padding-bottom: 0; }
 .desk-game .empire-panel > .ep-report { display: none; }
 .d-rail > header { display: flex; align-items: baseline; justify-content: space-between; padding: 10px 12px 6px; border-bottom: 1px solid var(--rule); }

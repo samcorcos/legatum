@@ -243,17 +243,17 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <li><h3>Read what happened</h3><p>Order of events: ranged attacks, movement and melee, founding, city output, research and scoring. Check the turn report for battles, discoveries and failed orders.</p><p>Your team’s fights then replay one by one, losses first; {touch ? 'tap the map or Skip' : 'press Esc, click the map or Skip'} to finish at once. A Losses card lists destroyed units and lost cities, naming the culprit if met (else “an unknown empire”). {tap} a loss there or in the turn report to replay it.</p></li>
       </ol>
       <div className="guide-note">Visible opponents show their current positions, not their orders. A retreating unit can be hit as it leaves, but finishes moving if it survives; a melee attacker then takes its old tile. Armies can collide on an empty tile.</div>
-      <h3>The Empire view</h3>
-      <p>Five sections in the right-hand panel help run your empire. Before the Industrial Age you see two at a time (Cities with Army, or Diplomacy with Trade); from the Industrial Age, all five open.</p>
+      <h3>Empire management</h3>
+      <p>Five sections in the full-screen Empire workspace help run your empire from turn 1 on every map.</p>
       <ul>
-        <li><b>Overview</b>: the Victory race, what needs you this turn, missions, Gold and materials.{map3d && ' In the Empire view it replaces This Turn.'}</li>
-        <li><b>Cities</b>: every city, those needing a choice first.</li>
+        <li><b>Overview</b>: the Victory race, what needs you this turn, missions, Gold and materials.{map3d && ' In the 3D Empire view it stays beside the map with buttons to open the other four sections.'}</li>
+        <li><b>Cities</b>: every city with all yield and strength columns, those needing a choice first.</li>
         <li><b>Army</b>: units by type. Upgrade a whole type at once, or give its waiting units one order.</li>
         <li><b>Trade</b>: the world market and each empire’s prices.</li>
-        <li><b>Diplomacy</b>: every empire you have met.</li>
+        <li><b>Diplomacy</b>: every empire you have met, plus Relations for public Wars and Alliances.</li>
       </ul>
-      <p>{tap} Cities{key('C')} in the top bar for Cities, or a rival in the leader ribbon for Diplomacy and Trade. For one material, {tapLower} it in the top bar, then Buy or Sell: Trade opens beside the map without zooming out. Section counts show what needs you. {touch ? 'Tap ×' : <>Press <kbd>Esc</kbd> or click ×</>} to close a side panel.</p>
-      {map3d && <p>On the 3D map, the Industrial Age unlocks the Empire view: a flat map of explored land beside the five sections. Zoom all the way out, {tapLower} Empire{key('M')}, or open Cities, Army or Diplomacy to enter it. Zoom in, {tapLower} Tactical, or {touch ? 'double-tap' : 'double-click'} a tile to return. The 2D map opens the panel beside the map instead.</p>}
+      <p>{tap} Cities{key('C')} in the top bar for Cities, or a rival in the leader ribbon for Diplomacy. For one material, {tapLower} it in the top bar, then Buy or Sell to open Trade without moving the map. Section counts show what needs you. {touch ? 'Tap ×' : <>Press <kbd>Esc</kbd> or click Close</>} to return to the map.</p>
+      {map3d && <p>On the 3D map, the Industrial Age unlocks the Empire view: a zoomed-out map of explored land beside Overview. Zoom all the way out or {tapLower} Empire{key('M')} to enter it; zoom in, {tapLower} Tactical, or {touch ? 'double-tap' : 'double-click'} a tile to return.</p>}
       <h3>Diplomacy: Peace, Alliance or War</h3>
       <ol className="guide-ladder" aria-label="Relations between teams">
         {(['Peace', 'Alliance', 'War'] as const).map((kind) => <li key={kind}><b>{kind}</b> {TREATY_DEFINITION[kind]}</li>)}
@@ -632,7 +632,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <div className="touch-only"><dt>Tap a number / <InfoMark /> button</dt><dd>Read a breakdown without acting. Close or tap outside to dismiss.</dd></div>
         {touch && <>
           <div><dt>Research</dt><dd>Tap a technology to switch your path (queuing prerequisites), or + to add to your queue. Show details brings back the side panel.</dd></div>
-          <div><dt>Cities</dt><dd>Sort your cities by column heading, or tap a city to open it. All columns adds Food, Science and strength when space allows.</dd></div>
+          <div><dt>Cities</dt><dd>Sort your cities by column heading, or tap a city to open it. All yield and strength columns are always shown.</dd></div>
           <div><dt>Next decision and End turn</dt><dd>Next decision steps through units, aircraft, idle cities and research, nearest first. End turn finishes or lists what waits.</dd></div>
         </>}
         {touch && <div><dt>Whole map button (under the minimap)</dt><dd>Show all explored land; tap Go back to return.{map3d && ' On 3D from the Industrial Age, Empire replaces it.'}</dd></div>}
@@ -657,7 +657,7 @@ export function GuideContent({ section }: { section: GuideSection }) {
         <div><dt>V</dt><dd>Toggle Auto-fire for a ranged unit in your city.</dd></div>
         <div><dt>T</dt><dd>Open Research.</dd></div>
         <div><dt>Y</dt><dd>Toggle the Yields overlay over Default or Settle (remembered locally; city tiles unmarked).</dd></div>
-        <div><dt>C</dt><dd>Open or close Cities: sort by heading, click a city to open, All columns for Food, Science and strength. Wonders and costly buildings name your fastest city.</dd></div>
+        <div><dt>C</dt><dd>Open or close the Cities workspace: sort by heading or click a city to open it beside the list. Wonders and costly buildings name your fastest city.</dd></div>
         <div><dt>L</dt><dd>Toggle the Turn report; <kbd>[</kbd> and <kbd>]</kbd> (or ◀ ▶) browse the last 20 turns (▲ good, ▼ bad). Click combat lines to centre on the fight with an attack arrow.</dd></div>
         <div><dt>Return</dt><dd>Closes overlays (Turn report, Research, How to Play), then steps through units, aircraft, mission choices, idle cities and research, nearest first. When done, it closes side panels and ends the turn. Build advances; reopen via Cities (<kbd>C</kbd>) or Shift+click (+ Queue on touch) to stay open.</dd></div>
         <div><dt>Shift+Return</dt><dd>End turn or Ready (pick any required mission first; other decisions can be skipped).</dd></div>

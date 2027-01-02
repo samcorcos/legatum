@@ -30,13 +30,14 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
   test.use({ viewport: { width: size.width, height: size.height } });
   test.setTimeout(180_000);
 
-  test('beside the close map first, in the Empire view from the Industrial Age', async ({ page }) => {
+  test('workspace opens without moving the camera in Tactical and Empire views, and survives 2D/3D switches', async ({ page }) => {
     await openMap(page, 'trade-t120', 120);
     await changeView(page, (v) => { v.world_age = 2; });
     await nothingSelected(page);
     const near = await zoom(page);
     await page.getByTestId('cities-button').click();
-    await expect(tabs(page)).toHaveText([/^Cities/, /^Army/]);
+    await expect(tabs(page)).toHaveText([/^Overview/, /^Cities/, /^Army/, /^Trade/, /^Diplomacy/]);
+    await expect(panel(page)).toHaveAttribute('data-workspace', 'true');
     await expect(panel(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
     expect([await share(page), await zoom(page)]).toEqual([0, near]);
     await expect(page.locator('.minimap')).toBeHidden();
@@ -49,86 +50,73 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     await expect(panel(page)).toBeHidden();
     await expect(page.locator('.minimap')).toBeVisible();
     await steel(page);
-    await expect(tabs(page)).toHaveText([/^Diplomacy/, /^Trade/]);
+    await expect(tabs(page)).toHaveText([/^Overview/, /^Cities/, /^Army/, /^Trade/, /^Diplomacy/]);
     await parkMouse(page);
     await shot(page, size, 'beside-material-3d');
     await page.getByRole('button', { name: 'Close', exact: true }).click();
 
-    // From the Industrial Age, Trade stays beside the close map without zooming out, while C goes to the Empire view.
+    // From the Industrial Age, opening any section on Tactical leaves the camera unchanged.
     await beginIndustrialAge(page);
-    await steel(page);
-    expect(await share(page)).toBe(0);
-    await expect(tabs(page)).toHaveCount(5);
-    await expect(open(page)).toHaveText('Trade');
-    await expect(panel(page)).toHaveAttribute('data-beside', 'true');
-    await expect(page.locator('.ep-close')).toHaveCount(1);
+    for (const action of [() => steel(page), () => page.keyboard.press('c')]) {
+      await action();
+      expect([await share(page), await zoom(page)]).toEqual([0, near]);
+      await expect(tabs(page)).toHaveCount(5);
+      await expect(panel(page)).toHaveAttribute('data-workspace', 'true');
+      await expect(page.locator('.ep-close')).toHaveCount(1);
+      await page.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(panel(page)).toBeHidden();
+      expect([await share(page), await zoom(page)]).toEqual([0, near]);
+    }
     await parkMouse(page);
-    await shot(page, size, 'beside-material-after-unlock-3d');
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await expect(panel(page)).toBeHidden();
+    await shot(page, size, 'close-map-after-workspace');
 
-    // Pressing C while Trade is open beside the close map still zooms out to the Empire view, and a second C goes back.
-    await steel(page);
-    expect(await share(page)).toBe(0);
-    await page.keyboard.press('c');
-    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
-    await expect(open(page)).toHaveText(/^Cities/);
-    await expect(panel(page)).not.toHaveAttribute('data-beside');
-    await page.keyboard.press('c');
-    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
-    await expect(panel(page)).toBeHidden();
-    await parkMouse(page);
-    await shot(page, size, 'close-map-after-a-second-c');
+    // On the Empire zoom map, the Overview column stays 352 px with 4 launch buttons (no tabs), and opening any section widens it to the workspace without moving the camera.
     await page.getByRole('button', { name: 'Empire', exact: true }).click();
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
-    await steel(page);
-    expect(await share(page)).toBe(1);
-    await expect(open(page)).toHaveText('Trade');
+    const far = await zoom(page);
+    await expect(panel(page)).not.toHaveAttribute('data-workspace');
+    await expect(tabs(page)).toHaveText([/^Cities/, /^Army/, /^Trade/, /^Diplomacy/]);
     await expect(page.locator('.ep-close')).toHaveCount(0);
+    await steel(page);
+    expect([await share(page), await zoom(page)]).toEqual([1, far]);
+    await expect(open(page)).toHaveText('Trade');
+    await expect(panel(page)).toHaveAttribute('data-workspace', 'true');
+    await expect(page.locator('.ep-close')).toHaveCount(1);
     await parkMouse(page);
     await shot(page, size, 'empire-from-a-material');
 
-    // The 2D map keeps what is open, beside it. Back on the 3D map it stays there.
+    // The 2D map keeps the workspace open. Back on the 3D map it stays open until closed.
     await mapView(page, '2D');
     await expect(open(page)).toHaveText('Trade');
     await expect(panel(page)).toContainText('Steel');
-    await expect(panel(page)).toHaveAttribute('data-beside', 'true');
+    await expect(panel(page)).toHaveAttribute('data-workspace', 'true');
     await parkMouse(page);
     await shot(page, size, 'beside-after-2d');
     await mapView(page, '3D');
     await expect(open(page)).toHaveText('Trade');
     await expect(panel(page)).toContainText('Steel');
-    await page.getByRole('button', { name: 'Empire', exact: true }).click();
-    await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
-    await expect(panel(page)).not.toHaveAttribute('data-beside');
-    await expect(panel(page)).toContainText('Steel');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    // Returning to the 3D Empire view keeps the 352 px Overview column open with its 4 launch buttons.
+    await expect(panel(page)).toBeVisible();
+    await expect(panel(page)).not.toHaveAttribute('data-workspace');
+    await expect(tabs(page)).toHaveText([/^Cities/, /^Army/, /^Trade/, /^Diplomacy/]);
+    await expect(page.locator('.ep-close')).toHaveCount(0);
     await page.getByRole('button', { name: 'Tactical', exact: true }).click();
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
     await expect(panel(page)).toBeHidden();
   });
 
-  test('before the Empire view opens, the advisor’s card keeps clear of Tactical and Empire', async ({ page }) => {
+  test('the advisor docks in its compact bar along the foot of the workspace', async ({ page }) => {
     await openMap(page, 'trade-t120', 120, undefined, true);
     await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
     await nothingSelected(page);
     await page.keyboard.press('c');
     await tabs(page).filter({ hasText: 'Army' }).click();
-    const card = page.getByTestId('advisor'), buttons = page.locator('.empire-switch');
+    const card = page.getByTestId('advisor');
     await expect(card).toBeVisible({ timeout: 20_000 });
-    await expect(buttons).toBeVisible();
-    // Wherever the city it is about stands, in the card's usual place too.
-    for (const [q, r] of [[0, 0], [1, 1], [0, 2], [-1, 2], [2, 0], [0, -1]] as const) {
-      await page.evaluate(([q, r]) => {
-        const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!, at = v.cities.find((c) => c.owner === v.me)!.pos;
-        s.jumpTo({ q: at.q + q, r: at.r + r });
-      }, [q, r] as const);
-      await page.waitForTimeout(1500);
-      await expect.poll(async () => {
-        const a = (await card.boundingBox())!, b = (await buttons.boundingBox())!;
-        return a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y;
-      }, { message: 'the card leaves the map buttons in view' }).toBe(true);
-    }
-    await shot(page, size, 'beside-advisor-and-map-buttons');
+    await expect(card).toHaveClass(/in-dialog/);
+    await expect(page.locator('.advisor-figure')).toHaveCount(0);
+    await shot(page, size, 'beside-advisor-in-workspace');
   });
 
   test('Rivals in the command bar leads from the Empire view to the table beside the close map', async ({ page }) => {
@@ -138,7 +126,7 @@ for (const size of SIZES) test.describe(`the sections on the 3D map ${size.name}
     for (const from of ['Army', 'Overview']) {
       await page.getByRole('button', { name: 'Empire', exact: true }).click();
       await expect.poll(() => share(page), { timeout: 20_000 }).toBe(1);
-      await page.locator(`.ep-nav > [data-section="${from}"]`).click();
+      if (from === 'Army') await page.locator(`.ep-nav > [data-section="Army"]`).click();
       await page.locator('[data-game-map]').focus();
       await page.keyboard.press('Control+k');
       await page.getByRole('combobox', { name: 'Ask a question, or find anything in the game' }).fill('Rivals');

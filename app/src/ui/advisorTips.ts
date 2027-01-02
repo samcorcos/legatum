@@ -75,11 +75,11 @@ export function effectiveTipLog(saved: TipLog, turn: number): TipLog {
   return Object.entries(saved).some(([k, t]) => !k.startsWith('#') && t > turn) ? {} : saved;
 }
 
-/** What introduces the Empire view and the side panel's sections (`empireIntro.ts`). Logged as shown, but no advice: the next tip need not wait for it. */
-export const EMPIRE_INTRO = 'moment:empire', SECTIONS_INTRO = 'moment:sections';
+/** What introduces the Empire view (`empireIntro.ts`). Logged as shown, but no advice: the next tip need not wait for it. */
+export const EMPIRE_INTRO = 'moment:empire';
 
-/** Whether he introduced one of them this turn. His everyday advice waits for the next turn then, so that no card covers what he has just shown. */
-export const introducedNow = (saved: TipLog, turn: number): boolean => { const log = effectiveTipLog(saved, turn); return log[EMPIRE_INTRO] === turn || log[SECTIONS_INTRO] === turn; };
+/** Whether he introduced the Empire view this turn. His everyday advice waits for the next turn then, so that no card covers what he has just shown. */
+export const introducedNow = (saved: TipLog, turn: number): boolean => effectiveTipLog(saved, turn)[EMPIRE_INTRO] === turn;
 
 /** Determine whether a tip is already showing this turn, ready, on kind cooldown, or waiting on the inter-tip gap. */
 export function tipRationState(log: TipLog, key: string, kind: TipKind, turn: number): TipRationState {
@@ -88,7 +88,7 @@ export function tipRationState(log: TipLog, key: string, kind: TipKind, turn: nu
   const lastOfKind = Math.max(-Infinity, ...shown.filter(([k]) => tipKind(k) === kind).map(([, t]) => t));
   const wait = TIP_COOLDOWN[kind] * 2 ** Math.max(0, (log[`#${kind}`] ?? 0) - 1);
   if (turn - lastOfKind < wait) return { status: 'cooling-down', untilTurn: lastOfKind + wait };
-  const lastOther = Math.max(-Infinity, ...shown.filter(([k]) => k !== key && k !== EMPIRE_INTRO && k !== SECTIONS_INTRO).map(([, t]) => t));
+  const lastOther = Math.max(-Infinity, ...shown.filter(([k]) => k !== key && k !== EMPIRE_INTRO).map(([, t]) => t));
   if (turn - lastOther < TIP_GAP) return { status: 'gap-blocked', untilTurn: lastOther + TIP_GAP };
   return { status: 'ready' };
 }
@@ -870,7 +870,7 @@ function missionTip(v: PlayerView, touch: boolean, orders: readonly Order[], hel
   return { key: 'mission:begin', kind: 'mission', title: 'Begin a mission',
     why: `Missions score VP. ${ready.length === 1 ? `“${ready[0]!.text.name}” is open to you: choose a city` : `${ready.length} are open to you: choose one and the city`} to do it in.`,
     detail: 'The city starts on it at once. You can work on two missions at a time. A mission to take a city keeps the cities it names once it begins. You can move or stop one from its card.',
-    steps: [{ instruction: `${click(touch)} the mission line beside the map.`, target: { kind: 'control', name: 'missions' } }] };
+    steps: [{ instruction: `${click(touch)} the highlighted mission line.`, target: { kind: 'control', name: 'missions' } }] };
 }
 
 /** The one step of a mission its city never takes by itself: which world wonder, and where. A city with other work queued asks nothing, so it is said here. `at`: only for this city (its turn decision, advisorModel.ts). */
@@ -925,7 +925,7 @@ function missionRestTip(v: PlayerView, touch: boolean, orders: readonly Order[],
     why: `${city} has nothing to build for it now. Still to do: ${left}.`,
     detail: noWay ? `Your army knows no way to ${orList(open.map((t) => t.name))} now. Wait for one to open, or stop the mission from its card.`
       : named ? `${named.name}: ${targetWords(named, node.text.terms, v.turn)}.` : demand ? `${demandWords(v, demand)}.` : 'You can move or stop the mission from its card.',
-    steps: [{ instruction: `${click(touch)} the mission beside the map.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
+    steps: [{ instruction: `${click(touch)} the highlighted mission.`, target: { kind: 'control', name: 'mission', value: `${node.chapter}-${node.route}` } }] };
 }
 
 /** An order to `team` is queued this turn. Pass every queued order: a refused one still takes its place. */

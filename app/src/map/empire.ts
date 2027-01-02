@@ -14,8 +14,8 @@ export function empireZoomOn(): boolean {
   return empireOpen();
 }
 
-/** How wide the side panel is, in px, and with every column of the Cities table. */
-export const PANEL_W = 352, WIDE_W = 560;
+/** How wide the Empire map's Overview column is, in px. */
+export const PANEL_W = 352;
 let panelW = PANEL_W, refit: ((change: () => void) => void) | null = null;
 export const panelWidth = () => panelW;
 /** The map that fits its land beside the panel. */

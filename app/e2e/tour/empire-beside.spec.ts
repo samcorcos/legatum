@@ -5,7 +5,6 @@ import { test, expect } from '../fixtures';
 import { startOnline } from '../startOnline';
 import { openSave, openSaveFile, readSaveFile } from '../autosave';
 import { active, key, withMissions } from '../missionSave';
-import { endPlanning } from '../turnActions';
 import { clearOverlays } from '../../e2e-hosted/clearOverlays';
 import type { PlayerView } from '../../src/types';
 import { everyday } from './empireEveryday';
@@ -84,12 +83,12 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(page.getByRole('dialog')).toBeVisible();
   });
 
-  test('before the Industrial Age: two sections, opened and closed by the player', async ({ page }) => {
+  test('before the Industrial Age: all five sections open in the workspace, opened and closed by the player', async ({ page }) => {
     await open(page, EARLY);
     await changeView(page, (v) => { v.world_age = 2; });
     await select(page, null);
     await page.getByTestId('cities-button').click();
-    await expect(tabs(page)).toHaveText([/^Cities/, /^Army/]);
+    await expect(tabs(page)).toHaveText([/^Overview/, /^Cities/, /^Army/, /^Trade/, /^Diplomacy/]);
     await stands(page);
     await parkMouse(page);
     await shot(page, size, 'beside-cities-early');
@@ -104,9 +103,9 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(page.locator('.unit-panel')).toBeVisible();
     await select(page, null);
 
-    // A rival’s face opens it in Diplomacy.
+    // A rival’s face opens it in Diplomacy with all five tabs.
     await page.locator('.lr-medallion[data-team]:not([data-mine]), .lr-medallion').nth(1).click();
-    await expect(tabs(page)).toHaveText([/^Diplomacy/, /^Trade/]);
+    await expect(tabs(page)).toHaveText([/^Overview/, /^Cities/, /^Army/, /^Trade/, /^Diplomacy/]);
     await stands(page);
     await parkMouse(page);
     await shot(page, size, 'beside-rival-early');
@@ -182,51 +181,35 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(page.locator('.city-panel')).toBeVisible();
   });
 
-  test('the advisor stands clear of every column of a table, with a unit open', async ({ page }) => {
+  test('the advisor docks in its compact bar along the foot of the workspace', async ({ page }) => {
     await open(page, LATE, '', { hints: true, seenHints: ['welcome', 'report'] });
     await beginIndustrialAge(page);
-    const unit = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!; return v.units.find((u) => u.owner === v.me && u.military && u.moves_left > 0)!.id; });
-    await select(page, { kind: 'unit', id: unit });
-    await page.keyboard.press('c');
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
-    await page.getByRole('button', { name: 'All columns' }).click();
-    await page.getByRole('button', { name: 'Close', exact: true }).click();
-    await select(page, { kind: 'unit', id: unit });
+    await select(page, null);
     await page.keyboard.press('c');
     const card = page.getByTestId('advisor');
-    const names = '.empire-panel :is(.ep-nav > button, .ec-name button, .ea-name button)';
-    for (const width of size.width === 1000 ? [1000, 1279, 1280] : [1440]) {
-      await page.setViewportSize({ width, height: width === 1000 ? 600 : width === 1440 ? 900 : 720 });
-      for (const name of ['Cities', 'Army']) {
-        await tab(page, name);
-        await expect(panel(page)).toHaveCSS('width', width < 1280 ? '352px' : '560px');
-        await expect(page.locator('.unit-panel')).toBeVisible();
-        await expect(card).toBeVisible();
-        await page.waitForTimeout(1800);
-        await parkMouse(page);
-        await shot(page, size, `beside-advisor-${name.toLowerCase()}-${width}`);
-        const [a, p] = [(await card.boundingBox())!, (await panel(page).boundingBox())!];
-        expect(a.x + a.width, `${name} at ${width}`).toBeLessThanOrEqual(p.x);
-        expect(await page.locator(names).evaluateAll((all) => all.filter((b) => {
-          const r = b.getBoundingClientRect(), at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-          return at?.closest('[data-testid="advisor"], .advisor-figure');
-        }).length)).toBe(0);
-      }
+    for (const name of ['Cities', 'Army']) {
+      await tab(page, name);
+      await expect(panel(page)).toHaveAttribute('data-workspace', 'true');
+      await expect(card).toBeVisible();
+      await expect(card).toHaveClass(/in-dialog/);
+      await expect(page.locator('.advisor-figure')).toHaveCount(0);
+      await parkMouse(page);
+      await shot(page, size, `beside-advisor-${name.toLowerCase()}-${size.width}`);
+      const [a, body, ep] = [(await card.boundingBox())!, (await page.locator('.ep-body').boundingBox())!, (await panel(page).boundingBox())!];
+      expect(a.x).toBeGreaterThanOrEqual(body.x - 1);
+      expect(a.x + a.width).toBeLessThanOrEqual(body.x + body.width + 1);
+      expect(a.y).toBeGreaterThanOrEqual(body.y + body.height - 1);
+      expect(a.y + a.height).toBeLessThanOrEqual(ep.y + ep.height + 1);
     }
-    // The unit closed, every column is back.
-    await page.setViewportSize({ width: size.width, height: size.height });
-    await select(page, null);
-    await expect(panel(page)).toHaveCSS('width', '560px');
-    // A city beside every column, and the advisor speaking.
-    if (size.width > 1280) return;
-    await page.setViewportSize({ width: 1280, height: 720 });
+    // With a city panel open beside the workspace, the compact advisor bar stays inside the workspace to the right of the city panel.
     await tab(page, 'Cities');
     await page.getByTestId('empire-city').first().locator('button').first().click();
     await expect(page.locator('.city-panel')).toBeVisible();
-    await expect(panel(page)).toHaveCSS('width', '560px');
-    await page.waitForTimeout(1800);
-    await shot(page, size, 'beside-advisor-city-1280');
-    if (await card.isVisible()) expect((await card.boundingBox())!.x + (await card.boundingBox())!.width).toBeLessThanOrEqual((await panel(page).boundingBox())!.x);
+    await shot(page, size, `beside-advisor-city-${size.width}`);
+    if (await card.isVisible()) {
+      const [a, cp] = [(await card.boundingBox())!, (await page.locator('.city-panel').boundingBox())!];
+      expect(a.x).toBeGreaterThanOrEqual(cp.x + cp.width - 1);
+    }
   });
 
   test.describe('on a touch screen', () => {
@@ -428,94 +411,41 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     }
   });
 
-  for (const hasTouch of [false, true]) test.describe(hasTouch ? 'by touch' : 'by mouse', () => {
-    test.use({ hasTouch, empireIntro: 'show' });
-    test('the advisor says once that the panel has five sections', async ({ page }) => {
-      await open(page, EARLY);
-      await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
-      await select(page, null);
-      const talk = page.getByTestId('advisor-talk'), card = page.locator('.map-touch-card');
-      if (hasTouch) {
-        await page.touchscreen.tap(size.width * 0.4, size.height * 0.4);
-        await expect(card).toBeVisible();
-      }
-      await beginIndustrialAge(page);
-      await expect(talk).toContainText('The side panel now has five sections');
-      await expect(talk).toContainText(hasTouch ? 'Tap Cities in the top bar' : 'or press C');
-      if (hasTouch) await expect(card).toBeHidden();
-      await page.waitForTimeout(700);
-      await parkMouse(page);
-      await shot(page, size, `beside-introduced-${hasTouch ? 'touch' : 'mouse'}`);
-      await talk.getByRole('option', { name: 'Open the panel' }).click();
-      await expect(talk).toHaveCount(0);
-      await expect(tabs(page)).toHaveCount(5);
-      await stands(page);
-      await page.keyboard.press('Escape');
-      await expect(panel(page)).toBeHidden();
-      await page.waitForTimeout(700);
-      await expect(talk).toHaveCount(0);
+  test('online timer stays visible and an alarm is not covered while the workspace is open', async ({ page }) => {
+    await open(page, LATE);
+    await select(page, null);
+    await page.keyboard.press('c');
+    await stands(page);
+    // Online timer stays visible above the workspace foot.
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = s.views![s.seat]!;
+      const own = v.players.find((p) => p.id === v.me)!;
+      store.setState({
+        client: Object.assign(Object.create(s.client), { kind: 'remote' }),
+        net: { status: { is_local: true, phase: 'playing', seats: [] }, mySeat: s.seat, conn: 'open', turnSecondsLeft: 75, seats: [{ seat: s.seat, name: 'Ada', player: own.id, faction: own.faction, connected: true, ready: false, orders: 0 }] },
+      } as never);
     });
-  });
-
-  test.describe('with his introduction on the screen', () => {
-    test.use({ empireIntro: 'show' });
-    test('with his tips on, the advisor says one thing at a time in the first turns of the Industrial Age', async ({ page }) => {
-      await open(page, EARLY, '', { hints: true });
-      const industrial = async () => { await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; }); await select(page, null); await beginIndustrialAge(page); };
-      const talk = page.getByTestId('advisor-talk'), card = page.getByTestId('advisor');
-      /** Watches for three seconds, and says what was on the screen. */
-      const watch = async () => {
-        let talked = false, tipped = false;
-        for (let i = 0; i < 15; i++) {
-          const [a, b] = await page.evaluate(() => ['advisor-talk', 'advisor'].map((id) => [...document.querySelectorAll(`[data-testid="${id}"]`)].some((e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true }))));
-          expect(a && b, 'the introduction and a tip at once').toBe(false);
-          talked ||= a!; tipped ||= b!;
-          await page.waitForTimeout(200);
-        }
-        return { talked, tipped };
-      };
-      await industrial();
-      await expect(talk).toContainText('The side panel now has five sections');
-      expect(await watch()).toEqual({ talked: true, tipped: false });
-      await shot(page, size, 'beside-introduced-tips-on');
-      await page.keyboard.press('Escape');
-      await expect(talk).toHaveCount(0);
-      // Nothing everyday follows him in the same turn. It starts again in the next ones.
-      expect(await watch()).toEqual({ talked: false, tipped: false });
-      let tipped = false;
-      for (let turn = 1; turn <= 2; turn++) {
-        await endPlanning(page);
-        await expect.poll(() => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.turn; }), { timeout: 60_000 }).toBe(EARLY[1] + turn);
-        await clearOverlays(page);
-        await industrial();
-        const now = await watch();
-        expect(now.talked).toBe(false);
-        tipped ||= now.tipped;
-        await expect(card.filter({ hasText: 'five sections' })).toHaveCount(0);
-      }
-      expect(tipped, 'his tips are back').toBe(true);
-      await shot(page, size, 'beside-two-turns-later');
+    const timer = page.getByRole('timer');
+    await expect(timer).toBeVisible();
+    await expect(timer).toBeInViewport({ ratio: 1 });
+    // An alarm during the turn renders above the workspace and is clickable.
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum;
+      store.setState({
+        alarmSeen: [],
+        alarmStep: {},
+        report: { turn: 119, hash: '', lines: [[]], events: [[]], moments: [[]], alarms: [[{ kind: 'war', team: 1, events: [], line: { icon: 'war', tone: 'bad', text: 'Rome declared War', details: [], players: [1], weight: 9, category: 'diplomacy' } }]] },
+      } as never);
     });
-
-    for (const way of ['C', 'the Cities button']) test(`the advisor stops speaking of the sections when ${way} opens them`, async ({ page }) => {
-      await open(page, EARLY, '', { hints: true, seenHints: ['welcome', 'report'] });
-      await changeView(page, (v) => { v.world_age = 2; v.diplomacy.proposals = []; });
-      await select(page, null);
-      await beginIndustrialAge(page);
-      const talk = page.getByTestId('advisor-talk');
-      await expect(talk).toContainText('The side panel now has five sections');
-      await expect(talk).toBeVisible();
-      if (way === 'C') await page.keyboard.press('c'); else await page.getByTestId('cities-button').click();
-      await expect(panel(page)).toBeVisible();
-      // Not only out of sight: open and unseen, he would take the next Escape.
-      await expect(talk).toHaveCount(0);
-      await stands(page);
-      await page.keyboard.press('Escape');
-      await expect(panel(page)).toBeHidden();
-      // His ordinary advice is back, and the introduction is not.
-      await expect(page.locator('[data-testid="advisor"], .advisor-figure').first()).toBeVisible();
-      await expect(talk).toHaveCount(0);
+    const alarm = page.getByTestId('alarm-screen');
+    await expect(alarm).toBeVisible();
+    const alarmBtn = alarm.getByRole('button', { name: 'Open diplomacy', exact: true });
+    await expect(alarmBtn).toBeVisible();
+    const hit = await alarmBtn.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
     });
+    expect(hit).toBe(true);
   });
 
   test('a narrow window: choosing a city closes the panel', async ({ page }) => {
@@ -532,7 +462,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await shot(page, size, 'beside-city-900');
   });
 
-  test('the desktop frame shows the panel or its rail, never both', async ({ page }) => {
+  test('the desktop frame shows the workspace or its rail, never both', async ({ page }) => {
     await open(page, LATE, '&desk=1');
     await select(page, null);
     const rail = page.getByTestId('desk-rail');
@@ -540,44 +470,15 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await expect(rail).toBeVisible();
     await page.getByTestId('cities-button').click();
     await expect(rail).toHaveCount(0);
+    await expect(panel(page)).toHaveAttribute('data-workspace', 'true');
     await expect(panel(page)).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 0, 0)');
-    // Its last row stays clear of the console.
-    const foot = (await page.locator('.ep-body').boundingBox())!, top = (await page.locator('.d-console').boundingBox())!.y;
-    expect(foot.y + foot.height).toBeLessThanOrEqual(top + 1);
+    // Its last row stays clear of the console, and its top starts cleanly under the 32 px strip.
+    const [foot, strip, consoleBox] = [(await page.locator('.ep-body').boundingBox())!, (await page.locator('.d-strip').boundingBox())!, (await page.locator('.d-console').boundingBox())!];
+    expect((await page.locator('.ep-nav').boundingBox())!.y).toBeGreaterThanOrEqual(strip.y + strip.height - 1);
+    expect(foot.y + foot.height).toBeLessThanOrEqual(consoleBox.y + 1);
     await parkMouse(page);
     await shot(page, size, 'beside-desk-cities');
-    // The turn report, a notice and the connection banner have the map's part to themselves, however wide the panel is.
-    await page.evaluate(() => {
-      const game = (window as unknown as { legatum: { getState(): { views: unknown[] }; setState(s: object): void } }).legatum, each = () => game.getState().views.map(() => []);
-      game.setState({ report: { turn: 119, hash: '', events: each(), lines: each() } });
-    });
-    await page.keyboard.press('l');
-    const report = page.locator('.report'), clear = async () => {
-      const [r, p] = [(await report.boundingBox())!, (await panel(page).boundingBox())!];
-      expect(r.width).toBeGreaterThan(270);
-      expect(r.x + r.width).toBeLessThanOrEqual(p.x);
-      expect(parseFloat(await page.locator('.game').evaluate((g) => { const b = g.appendChild(document.createElement('i')); b.style.cssText = 'position:absolute;width:var(--conn-right)'; const w = getComputedStyle(b).width; b.remove(); return w; }))).toBe(Math.round(p.width));
-    };
-    await expect(report).toBeVisible();
-    await clear();
-    await shot(page, size, 'beside-desk-report');
-    await page.getByRole('button', { name: 'All columns' }).click();
-    await expect(panel(page)).toHaveCSS('width', '560px');
-    await clear();
-    await shot(page, size, 'beside-desk-report-wide');
-    // With a unit open too, the panel is narrow where the window is, and the report keeps its width.
-    await page.keyboard.press('Escape');
-    await select(page, await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!; return { kind: 'unit' as const, id: v.units.find((u) => u.owner === v.me)!.id }; }));
-    await page.keyboard.press('c');
-    await expect(panel(page)).toHaveCSS('width', size.width < 1280 ? '352px' : '560px');
-    await page.keyboard.press('l');
-    await expect(report).toBeVisible();
-    await clear();
-    await shot(page, size, 'beside-desk-report-unit');
-    await select(page, null);
-    await page.getByRole('button', { name: 'Fewer columns' }).click();
-    await page.keyboard.press('Escape');
-    await expect(report).toHaveCount(0);
+    // Opening the rail closes the workspace cleanly.
     await page.getByTestId('desk-this-turn').click();
     await expect(panel(page)).toBeHidden();
     await expect(rail).toBeVisible();
@@ -585,7 +486,7 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await shot(page, size, 'beside-desk-rail');
   });
 
-  test('a guest in an online game has the same, and keeps it into the next turn', async ({ page: host, guestPage: guest, relay }) => {
+  test('a guest in an online game has all five sections, and ending the turn closes the workspace', async ({ page: host, guestPage: guest, relay }) => {
     expect(relay).toBeTruthy();
     for (const p of [host, guest]) await p.addInitScript(() => {
       localStorage.setItem('legatum.intro.v1', 'off');
@@ -594,14 +495,13 @@ for (const size of SIZES) test.describe(`the sections beside the map ${size.name
     await startOnline(host, guest);
     await select(guest, null);
     await guest.getByTestId('cities-button').click();
-    await expect(tabs(guest)).toHaveText([/^Cities/, /^Army/]);
+    await expect(tabs(guest)).toHaveText([/^Overview/, /^Cities/, /^Army/, /^Trade/, /^Diplomacy/]);
     await stands(guest);
     await expect(guest.getByTestId('empire-city')).toHaveCount(1);
     await parkMouse(guest);
     await shot(guest, size, 'beside-online-guest');
     for (const p of [host, guest]) expect(await p.evaluate(() => (window as unknown as { legatum: { getState(): { client: { setReady(r: boolean): boolean } } } }).legatum.getState().client.setReady(true))).toBe(true);
     await expect(guest.getByTestId('turn-number')).toHaveText('2', { timeout: 30_000 });
-    await expect(tabs(guest)).toHaveCount(2);
-    await expect(guest.getByTestId('empire-city')).toHaveCount(1);
+    await expect(panel(guest)).toBeHidden();
   });
 });

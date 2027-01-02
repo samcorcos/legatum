@@ -22,28 +22,56 @@
     .game:not(.desk-game, :has(.observer-bar:not(.clean))):has(.empire-switch):has(.left-dock > .unit-panel) .minimap:has([data-founder]) { bottom: var(--over-switch); }
   }
 }
-/* Under the turn dock, which stays where it is, and under the resource bar. */
-.game .empire-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: var(--ep-w, 352px); box-sizing: border-box; display: flex; flex-direction: column; padding: calc(var(--hud-height) + 2px) 0 calc(var(--ep-dock, 84px) + 26px); overflow: hidden; visibility: hidden; transform: translate3d(368px, 0, 0); will-change: transform; color: var(--ink); background: var(--tip-bg); border-left: 1px solid var(--ink); box-shadow: -2px 0 14px #0002; }
-.ep-nav { flex: none; display: flex; padding: 0 4px 0 12px; border-bottom: 1px solid var(--ink); }
-/* Room for five names, each with its count, in the narrow panel. */
-.ep-nav > button { flex: none; display: flex; align-items: flex-start; gap: 1px; padding: 7px 4px 5px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink); font: 700 15px/20px var(--display); white-space: nowrap; cursor: pointer; }
-.ep-nav > button:hover { background: var(--panel-2); }
-.ep-nav > button[aria-current] { border-bottom-color: var(--ink); }
-/* Beside a map the player closes it. Five names and the × are one line in the narrow panel. */
-.ep-nav > .ep-close { align-items: center; justify-content: center; width: 28px; margin-left: auto; padding: 0; font: 400 22px/1 var(--sans); }
-.ep-nav:has(> .ep-close) { padding: 0 2px 0 8px; }
-.ep-nav:has(> .ep-close) > button:not(.ep-close) { padding-inline: 4px; font-size: 14px; }
-@media (pointer: coarse) { .ep-nav:has(> .ep-close) > button:not(.ep-close) { padding-inline: 2px; } }
-.ep-nav:not(:has(> :nth-child(4))):has(> .ep-close) > button:not(.ep-close) { padding-inline: 8px; font-size: 16px; }
+/* Under the turn dock, which stays where it is, and under the resource bar.
+   On the zoomed-out Empire map it is a 352 px Overview column; with `[data-workspace]` it widens into the full-screen Empire Management workspace. */
+.game .empire-panel { position: absolute; top: 0; right: 0; bottom: 0; z-index: 3; width: var(--ep-w, 352px); box-sizing: border-box; display: flex; flex-direction: column; padding: calc(var(--hud-height) + 2px) 0 calc(var(--ep-dock, 84px) + 26px); overflow: hidden; visibility: hidden; transform: translate3d(368px, 0, 0); will-change: transform, opacity; color: var(--ink); background: var(--tip-bg); border-left: 1px solid var(--ink); box-shadow: -2px 0 14px #0002; }
+.game .empire-panel[data-workspace] { left: 0; width: auto; border-left: 0; box-shadow: none; }
+.game:not(.desk-game) .empire-panel[data-workspace] { padding-bottom: calc(var(--ep-dock, 84px) + 18px); }
+/* With a city open from 960 px, the workspace starts right of the city panel so the player can step through cities beside the list. */
+@media (min-width: 960px) {
+  .game:has(.left-dock > .city-panel) .empire-panel[data-workspace] { left: var(--dock-end, 336px); border-left: 1px solid var(--ink); box-shadow: -2px 0 14px #0002; }
+}
+/* While the workspace covers the map, hide map-only chrome and non-city selection panels that would otherwise paint over it. */
+.game:has(.empire-panel[data-workspace]) :is(.minimap, .empire-switch) { visibility: hidden; pointer-events: none; }
+.game:has(.empire-panel[data-workspace]) .left-dock > :not(.city-panel) { visibility: hidden; pointer-events: none; }
+@media (max-width: 959px) {
+  .game:has(.empire-panel[data-workspace]) .left-dock { visibility: hidden; pointer-events: none; }
+}
+/* Top-level navigation bar in the full-screen workspace: unmistakable tabs + Close button. */
+.ep-nav { flex: none; display: flex; align-items: stretch; gap: 4px; padding: 0 16px; background: var(--panel); border-bottom: 1px solid var(--ink); }
+.ep-nav > button { flex: none; display: flex; align-items: center; gap: 6px; padding: 9px 14px 7px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--ink-2); font: 700 17px/22px var(--display); white-space: nowrap; cursor: pointer; }
+.ep-nav > button:hover { background: var(--panel-2); color: var(--ink); }
+.ep-nav > button[aria-current] { border-bottom-color: var(--ink); background: var(--tip-bg); color: var(--ink); }
+.ep-nav > button:focus-visible { outline: 2px solid var(--focus-ring, var(--ink)); outline-offset: -2px; }
+.ep-nav > .ep-close { align-self: center; align-items: center; justify-content: center; gap: 6px; min-height: 30px; margin-left: auto; padding: 4px 10px; border: 1px solid var(--rule-2); border-radius: 3px; background: var(--tip-bg); color: var(--ink); font: 600 12px/1 var(--sans); }
+.ep-nav > .ep-close:hover { border-color: var(--ink); background: var(--panel-2); }
+/* Empire zoom map Overview column: clear bordered section buttons instead of cramped tabs. */
+.ep-nav.ep-launch { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 5px; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--ink); }
+.ep-nav.ep-launch > button { justify-content: center; gap: 4px; min-height: 30px; padding: 4px 6px; border: 1px solid var(--rule-2); border-radius: 3px; background: var(--tip-bg); color: var(--ink); font: 700 13.5px/1 var(--display); }
+.ep-nav.ep-launch > button:hover { border-color: var(--ink); background: var(--panel-2); }
+@media (pointer: coarse) {
+  .ep-nav { padding-top: 2px; }
+  .ep-nav > button { min-height: 44px; padding-inline: 10px; font-size: 15px; }
+  .ep-nav > .ep-close { min-width: 44px; min-height: 44px; padding: 0; font: 400 24px/1 var(--sans); }
+  .ep-nav.ep-launch > button { min-height: 44px; padding: 4px; font-size: 13px; }
+}
 .game:has(.empire-panel[data-beside]) .minimap { visibility: hidden; }
 /* The turn report stands beside the turn button, in every section. */
 .empire-panel > .ep-report { position: absolute; left: 8px; bottom: 12px; width: 80px; min-height: 44px; padding: 4px 2px 4px 8px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 3px; text-align: left; white-space: normal; font-size: 11px; line-height: 1.2; letter-spacing: 0; }
+.empire-panel[data-workspace] > .ep-report { left: 16px; }
 .ep-report .last-turn-counts { gap: 3px; letter-spacing: 0; }
 .ep-report .last-turn-label { flex-basis: 100%; }
 /* After "Report", so the counts have their line to themselves and nothing nears the turn button. */
 .ep-report .kbd { position: absolute; top: 15px; left: 58px; min-width: 0; margin: 0; padding: 0 3px; }
 .ep-report .last-turn-of { display: none; }
 .ep-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 8px 16px 10px; border-bottom: 1px solid var(--rule); font-size: 13px; }
+/* In workspace mode, give tables wide breathing room and center single-column sections cleanly. */
+.empire-panel[data-workspace] .ep-body { padding-top: 12px; padding-bottom: 16px; padding-inline: max(20px, calc((100% - 960px) / 2)); }
+.empire-panel[data-workspace] .ep-body:is([data-section='Overview'], [data-section='Trade']) { padding-inline: max(20px, calc((100% - 640px) / 2)); }
+.empire-panel[data-workspace] .ep-body[data-section='Diplomacy'] { padding-inline: max(20px, calc((100% - 680px) / 2)); }
+.empire-panel[data-workspace] .ep-body[data-section='Diplomacy']:has([data-testid='empire-relations']) { padding-inline: max(20px, calc((100% - 760px) / 2)); }
+.empire-panel[data-workspace] .ep-race .leader-ribbon { margin: -12px 0 8px; padding-inline: 0; }
+.empire-panel[data-workspace] .ec-table thead th { top: -12px; }
 .ep-body > section + section { margin-top: 12px; }
 .ep-body h3 { margin: 0; font: 700 16px/1.25 var(--display); font-variant-numeric: lining-nums; }
 .ep-needs ul { margin: 3px 0 0; padding: 0; list-style: none; }
@@ -207,15 +235,23 @@
 /* What someone who only watches controls stands over the two map buttons, clear of the panel. */
 .game:has(.empire-switch):has(.observer-bar:not(.clean)) { --obs-bar-room: 98px; }
 .game:has(.empire-switch) .observer-bar:not(.clean) { left: auto; right: calc(var(--ep-beside, 352px) + 16px); bottom: 62px; max-width: calc(100% - var(--ep-beside, 352px) - 32px); }
-/* In the Empire view the corner of the small map is free, so the bar stands there, beside the two buttons and off the land. An open panel ends above it. Beside the wide table there is no room for both. */
+/* In the Empire view the corner of the small map is free, so the bar stands there, beside the two buttons and off the land. An open panel ends above it. */
 @media (min-width: 1000px) {
-  .game:has(.empire-panel:not([aria-hidden='true'])):has(.observer-bar:not(.clean)):not(:has(.ec-table.all)) { --obs-bar-room: 52px; }
-  .game:has(.empire-panel:not([aria-hidden='true'])):not(:has(.ec-table.all)) .observer-bar:not(.clean) { left: 16px; right: auto; bottom: 16px; max-width: calc(100% - 586px); }
-  .game:has(.empire-panel:not([aria-hidden='true'])):has(.observer-bar:not(.clean)):not(:has(.ec-table.all)) .left-dock { bottom: calc(16px + var(--obs-bar-room)); }
+  .game:has(.empire-panel:not([aria-hidden='true']):not([data-workspace])):has(.observer-bar:not(.clean)) { --obs-bar-room: 52px; }
+  .game:has(.empire-panel:not([aria-hidden='true']):not([data-workspace])) .observer-bar:not(.clean) { left: 16px; right: auto; bottom: 16px; max-width: calc(100% - 586px); }
+  .game:has(.empire-panel:not([aria-hidden='true']):not([data-workspace])):has(.observer-bar:not(.clean)) .left-dock { bottom: calc(16px + var(--obs-bar-room)); }
 }
 @media (min-width: 1000px) and (pointer: coarse) {
-  .game:has(.empire-panel:not([aria-hidden='true'])):has(.observer-bar:not(.clean)):not(:has(.ec-table.all)) { --obs-bar-room: 68px; }
+  .game:has(.empire-panel:not([aria-hidden='true']):not([data-workspace])):has(.observer-bar:not(.clean)) { --obs-bar-room: 68px; }
 }
+/* In the full-screen workspace, the observer/spectator bar stands cleanly in the bottom-left footer band below `.ep-body`, clear of `.ep-report` and any open city panel. */
+.game:has(.empire-panel[data-workspace]) .observer-bar:not(.clean) { left: 16px; right: auto; bottom: 12px; max-width: calc(100% - 240px); }
+.game:has(.empire-panel[data-workspace] > .ep-report) .observer-bar:not(.clean) { left: 112px; max-width: calc(100% - 336px); }
+@media (min-width: 960px) {
+  .game:has(.left-dock > .city-panel):has(.empire-panel[data-workspace]) .observer-bar:not(.clean) { left: calc(var(--dock-end, 336px) + 16px); max-width: calc(100% - var(--dock-end, 336px) - 240px); }
+  .game:has(.left-dock > .city-panel):has(.empire-panel[data-workspace] > .ep-report) .observer-bar:not(.clean) { left: calc(var(--dock-end, 336px) + 112px); max-width: calc(100% - var(--dock-end, 336px) - 336px); }
+}
+.game:not(.desk-game):has(.observer-bar:not(.clean)) .empire-panel[data-workspace] { padding-bottom: max(calc(var(--ep-dock, 84px) + 18px), 68px); }
 .game.observer-clean-hud :is(.empire-switch, .empire-panel) { display: none; }
 /* A finger's 44 px is the row's height: the columns keep their widths. */
 @media (pointer: coarse) {
@@ -247,7 +283,14 @@
 .ep-materials tbody th > *::after { content: ''; position: absolute; inset: 0; cursor: pointer; }
 .ep-materials .ep-go { padding-left: 6px; font: 700 14px/1 var(--display); }
 @media (max-height: 700px) {
-  .game .empire-panel { padding-bottom: calc(var(--ep-dock, 78px) + 18px); }
+  .game:not(.desk-game) .empire-panel { padding-bottom: calc(var(--ep-dock, 78px) + 18px); }
+  .game:not(.desk-game) .empire-panel[data-workspace] { padding-bottom: calc(var(--ep-dock, 78px) + 16px); }
+  .ep-nav > button { padding: 6px 12px 5px; font-size: 16px; line-height: 20px; }
+  .ep-nav.ep-launch { padding: 4px 10px; }
+  .ep-nav.ep-launch > button { min-height: 26px; font-size: 13px; }
+  .empire-panel[data-workspace] .ep-body { padding-top: 8px; }
+  .empire-panel[data-workspace] .ep-race .leader-ribbon { top: -8px; margin-top: -8px; }
+  .empire-panel[data-workspace] .ec-table thead th { top: -8px; }
   .ep-body > section + section { margin-top: 6px; }
   .ep-body > .ep-needs + .ms-side { margin-top: 0; }
   .ep-materials tbody :is(td, th) { height: 22px; }

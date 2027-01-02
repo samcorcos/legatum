@@ -128,7 +128,7 @@ beforeEach(async () => {
   container = document.body.appendChild(document.createElement('div'));
   root = createRoot(container);
   useGame.setState(useGame.getInitialState(), true);
-  useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', wide: false, relations: undefined });
+  useEmpirePanel.setState({ shown: false, beside: false, section: 'Overview', relations: undefined });
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('700040', 'Byzantium', 'Rome', 'Ada', 'Bo'));
   meetAll(client.debugState());

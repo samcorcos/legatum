@@ -2,7 +2,7 @@
 // console and (only when a list is asked for) the rail (docs/design/desktop-native/02-spec.md, laws 1 and 2).
 import { useCallback, useEffect, useState } from 'react';
 import { useEmpire } from '../map/empire';
-import { closePanel, openSection, useEmpirePanel } from '../map/empirePanelShown';
+import { closePanel, useEmpirePanel } from '../map/empirePanelShown';
 import { useGame } from '../store';
 import { Kbd } from '../ui/index';
 import { Console } from './Console';
@@ -14,11 +14,11 @@ export default function DeskShell() {
   const selection = useGame((s) => s.selection);
   // The rail shows one list at a time, and only when it is asked for.
   const [rail, setRail] = useState<'turn' | 'race' | null>(null);
-  // It stands where the panel of sections does, so opening one closes the other. The Empire view keeps its panel: both lists are in its Overview.
+  // It stands where the panel of sections does, so opening one closes the other. On the Empire map the Overview column stays and holds both lists.
   const show = useCallback((list: 'turn' | 'race') => {
     useGame.getState().select(null);
-    if (useEmpire.getState().empire) { openSection('Overview'); return; }
     closePanel();
+    if (useEmpire.getState().empire) return;
     setRail(list);
   }, []);
   const openTurn = useCallback(() => show('turn'), [show]), showRace = useCallback(() => show('race'), [show]);

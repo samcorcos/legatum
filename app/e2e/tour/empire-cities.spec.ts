@@ -19,19 +19,30 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
     await expect(rows.first()).toBeVisible();
     await shot(page, size, 'empire-cities');
 
-    // Two cities with nothing to build stand after the one under attack. A build in one opens the other, and the view stays.
+    // Three cities with nothing to build stand after the one under attack. Stepping through all three stays in Cities without moving the camera.
     await changeView(page, (v) => {
-      for (const c of v.cities.filter((c) => c.owner === v.me && c.name !== 'Lucerne').slice(0, 2)) Object.assign(c.detail!, { producing: null, production_queue: [], production_stall: null });
+      for (const c of v.cities.filter((c) => c.owner === v.me && c.name !== 'Lucerne').slice(0, 3)) Object.assign(c.detail!, { producing: null, production_queue: [], production_stall: null });
     });
-    await expect(page.locator('.ec-table .needs')).toHaveCount(3);
+    const zoomBefore = await zoom(page);
+    await expect(page.locator('.ec-table .needs')).toHaveCount(4);
     await rows.nth(1).click();
-    const city = page.locator('.city-panel .cp-name'), first = await city.textContent();
-    await shot(page, size, 'empire-cities-choose');
-    await page.locator('.city-panel .production-choice:not(.unavailable) .prod-build, .city-panel .production-choice:not(.unavailable) button').filter({ hasText: 'Build' }).first().click();
-    await expect(city).not.toHaveText(first!);
-    await expect(page.locator('.ec-table .needs')).toHaveCount(2);
-    expect(await share(page)).toBe(1);
+    const city = page.locator('.city-panel .cp-name');
+    const seenCities = new Set<string>();
+    for (let step = 0; step < 3; step++) {
+      const current = (await city.textContent())!;
+      expect(seenCities.has(current)).toBe(false);
+      seenCities.add(current);
+      // Workspace starts to the right of the city panel, never overlapping it.
+      const [cp, ep] = [(await page.locator('.city-panel').boundingBox())!, (await page.locator('.empire-panel').boundingBox())!];
+      expect(ep.x).toBeGreaterThanOrEqual(cp.x + cp.width - 1);
+      if (step === 0) await shot(page, size, 'empire-cities-choose');
+      await page.locator('.city-panel .production-choice:not(.unavailable) .prod-build, .city-panel .production-choice:not(.unavailable) button').filter({ hasText: 'Build' }).first().click();
+    }
+    expect(seenCities.size).toBe(3);
+    await expect(page.locator('.ec-table .needs')).toHaveCount(1);
+    expect([await share(page), await zoom(page)]).toEqual([1, zoomBefore]);
     await page.keyboard.press('Escape');
+    await page.keyboard.press('c');
 
     await changeView(page, (v) => {
       // Each on a tile of its own: the 3D map refuses two cities on one.
@@ -47,29 +58,10 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
       for (let k = 0; k < 4; k++) for (const c of of(k)) c.detail!.province = k + 1;
     });
     await expect(rows).toHaveCount(25);
+    await expect(page.locator('.ec-table thead th')).toHaveCount(8);
     expect(await panel.evaluate((b) => b.scrollWidth - b.clientWidth)).toBe(0);
-    await page.locator('.ec-focus').first().click();
-    await expect(page.getByTestId('province-focus')).toBeVisible();
+    await expect(page.getByTestId('province-focus').first()).toBeVisible();
     await shot(page, size, 'empire-cities-25');
-
-    // The wide table takes room from the map, which still shows all the land and never starts to change back.
-    const before = await zoom(page);
-    const wider = page.getByRole('button', { name: 'All columns' });
-    await expect(wider).toBeInViewport();
-    await wider.evaluate((button: HTMLElement) => {
-      const w = window as unknown as { leastShare: number; legatumMap: { camera: { table?: { empire?: number } } } };
-      w.leastShare = 1;
-      const watch = () => { w.leastShare = Math.min(w.leastShare, w.legatumMap.camera.table?.empire ?? 0); requestAnimationFrame(watch); };
-      watch();
-      button.click();
-    });
-    await expect.poll(async () => (await page.locator('.empire-panel').boundingBox())!.width).toBe(560);
-    expect(await page.evaluate(() => (window as unknown as { leastShare: number }).leastShare)).toBe(1);
-    expect(await zoom(page)).toBeLessThanOrEqual(before);
-    await panel.evaluate((b) => b.scrollTo(0, 0));
-    await shot(page, size, 'empire-cities-all-columns');
-    await page.getByRole('button', { name: 'Fewer columns' }).click();
-    await expect.poll(() => zoom(page)).toBeCloseTo(before, 5);
 
     // Someone who watches through this empire's eyes: who runs what, with nothing to press.
     await page.evaluate(() => {
@@ -81,42 +73,25 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
     await shot(page, size, 'empire-cities-watching');
   });
 
-  test('an opened city stands between the two panels, and the map buttons go back with the close map', async ({ page }) => {
+  test('opening and closing Cities leaves the Empire map camera and Overview column unchanged', async ({ page }) => {
     await openEmpire(page, 'p892-race-panel-t203', 203);
     const buttons = async () => (await page.locator('.empire-switch').boundingBox())!.x, place = await buttons();
-    await page.keyboard.press('c');
-    const rows = page.getByTestId('empire-city');
     const mapAt = () => page.evaluate(() => { const { x, y, zoom } = (window as unknown as { legatumMap: { camera: { x: number; y: number; zoom: number } } }).legatumMap.camera; return [x * zoom, y * zoom].map(Math.round); });
     const home = await mapAt();
-    for (const i of [1, 2, 5]) {
-      await rows.nth(i).click();
-      await expect(page.locator('.city-panel')).toBeVisible();
-      await page.waitForTimeout(1000);
-      const at = await page.evaluate(() => {
-        const w = window as unknown as GameWindow & { legatumMap: { toScreen(hex: unknown): { x: number } } }, s = w.legatum.getState(), sel = s.selection as { id: number };
-        return { x: w.legatumMap.toScreen(s.views![s.seat]!.cities.find((c) => c.id === sel.id)!.pos).x, left: document.querySelector('.city-panel')!.getBoundingClientRect().right, right: document.querySelector('.empire-panel')!.getBoundingClientRect().left };
-      });
-      expect(at.x, JSON.stringify(at)).toBeGreaterThan(at.left);
-      expect(at.x, JSON.stringify(at)).toBeLessThan(at.right);
-    }
-    expect(await mapAt()).not.toEqual(home);
-    // With the city closed, the map shows all the land again.
+    await page.keyboard.press('c');
+    await expect(page.locator('.empire-panel')).toHaveAttribute('data-workspace', 'true');
+    await page.getByTestId('empire-city').nth(1).click();
+    await expect(page.locator('.city-panel')).toBeVisible();
+    // Workspace sits cleanly to the right of the city panel.
+    const [cp, ep] = [(await page.locator('.city-panel').boundingBox())!, (await page.locator('.empire-panel').boundingBox())!];
+    expect(ep.x).toBeGreaterThanOrEqual(cp.x + cp.width - 1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.empire-panel')).not.toHaveAttribute('data-workspace');
     await page.keyboard.press('Escape');
     await expect(page.locator('.city-panel')).toHaveCount(0);
     await expect.poll(mapAt).toEqual(home);
-    await page.getByRole('button', { name: 'All columns' }).click();
-    await expect.poll(buttons).toBe(place - 208);
-    // With every column, the panel makes room for a city in a small window and grows again as the map goes back: both end in the Empire view.
-    await page.waitForTimeout(500);
-    const wide = await mapAt();
-    await rows.nth(5).click();
-    await expect(page.locator('.city-panel')).toBeVisible();
-    await page.waitForTimeout(1000);
-    await page.keyboard.press('Escape');
-    await expect.poll(buttons).toBe(place - 208);
-    await page.waitForTimeout(1000);
-    expect([await share(page), await mapAt()]).toEqual([1, wide]);
-    await shot(page, size, 'empire-cities-closed-with-all-columns');
+    expect([await share(page), await buttons()]).toEqual([1, place]);
+    await shot(page, size, 'empire-cities-closed-back-on-empire');
     await page.getByRole('button', { name: 'Tactical', exact: true }).click();
     await expect.poll(() => share(page), { timeout: 20_000 }).toBe(0);
     await expect.poll(buttons).toBe(place);
@@ -125,7 +100,7 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
 
   test.describe('on a touch screen', () => {
     test.use({ hasTouch: true });
-    test('the card of a tapped tile stays off the panel, beside the wide table too', async ({ page }) => {
+    test('the card of a tapped tile stays off the Empire Overview column', async ({ page }) => {
       await openEmpire(page, 'p892-race-panel-t203', 203);
       const tile = page.locator('.map-touch-card'), panel = page.locator('.empire-panel');
       const tap = async (name: string) => {
@@ -142,14 +117,6 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
       };
       await tap('empire-touch-card');
       await page.keyboard.press('Escape');
-      await page.keyboard.press('c');
-      await page.getByRole('button', { name: 'All columns' }).click();
-      await expect.poll(async () => (await panel.boundingBox())!.width).toBe(560);
-      await tap('empire-touch-card-wide');
-      // A longer card, where a unit can go: the tapped tile, over the middle of the window, stays in view above it.
-      await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: 'Fewer columns' }).click();
-      await expect.poll(async () => (await panel.boundingBox())!.width).toBe(352);
       await page.evaluate(() => {
         const game = (window as unknown as { legatum: { getState(): { seat: number; views: PlayerView[] }; setState(s: object): void } }).legatum, s = game.getState(), v = s.views[s.seat]!;
         game.setState({ selection: { kind: 'unit', id: v.units.find((u) => u.owner === v.me && u.military)!.id } });
@@ -173,25 +140,10 @@ for (const size of SIZES) test.describe(`the Empire view's Cities ${size.name}`,
       }
       await expect(tile).toContainText('Move to');
       expect((await tile.boundingBox())!.y).toBeGreaterThan(at.y);
-      const clearOfOrders = async () => {
-        const orders = (await page.locator('.unit-panel').boundingBox())!, card = (await tile.boundingBox())!;
-        expect(card.x).toBeGreaterThanOrEqual(orders.x + orders.width);
-        return card;
-      };
-      const card = await clearOfOrders();
+      const orders = (await page.locator('.unit-panel').boundingBox())!, card = (await tile.boundingBox())!;
+      expect(card.x).toBeGreaterThanOrEqual(orders.x + orders.width);
       expect(card.x + card.width).toBeLessThanOrEqual((await panel.boundingBox())!.x);
       await shot(page, size, 'empire-touch-card-move');
-      // Beside the wide table too, which a small window doesn't offer with a unit open.
-      if (size.width > 1000) {
-        await page.getByRole('button', { name: 'All columns' }).click();
-        await expect.poll(async () => (await panel.boundingBox())!.width).toBe(560);
-        await page.waitForTimeout(500);
-        await page.touchscreen.tap(at.x, at.y);
-        await expect(tile).toBeVisible();
-        const beside = await clearOfOrders();
-        expect(beside.x + beside.width).toBeLessThanOrEqual((await panel.boundingBox())!.x);
-        await shot(page, size, 'empire-touch-card-move-wide');
-      }
     });
   });
 

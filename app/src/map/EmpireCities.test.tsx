@@ -97,13 +97,23 @@ it('opens the city’s own panel beside the map, and keeps the list', () => {
   expect(row(id).className).toContain('open');
 });
 
-it('takes a close map to the city chosen beside it, and stays open', () => {
-  useEmpirePanel.setState({ beside: true });
-  draw();
-  const city = mine()[3]!;
-  act(() => row(city.id).click());
-  expect(useGame.getState().focus?.hex).toEqual(city.pos);
-  expect(useEmpirePanel.getState().beside).toBe(true);
+it('opens the city’s own panel beside the Cities list without moving the camera at 960 px or wider, and jumps below 960 px', () => {
+  const width = window.innerWidth;
+  try {
+    useEmpirePanel.setState({ beside: true });
+    Object.assign(window, { innerWidth: 1000 });
+    draw();
+    const before = useGame.getState().focus, city = mine()[3]!;
+    act(() => row(city.id).click());
+    expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
+    expect(useGame.getState().focus).toBe(before);
+    expect(useEmpirePanel.getState().beside).toBe(true);
+    Object.assign(window, { innerWidth: 900 });
+    act(() => row(mine()[4]!.id).click());
+    expect(useGame.getState().focus?.hex).toEqual(mine()[4]!.pos);
+  } finally {
+    Object.assign(window, { innerWidth: width });
+  }
 });
 
 it('opens the city from any cell of its row, those with an explanation too, and the name says what it needs', () => {
@@ -111,7 +121,6 @@ it('opens the city from any cell of its row, those with an explanation too, and 
   Object.assign(city.detail!, { asks_forge: true, options: [{ ...city.detail!.options[0]!, item: forge, resource_blocker: null }] });
   view.provinces = { hand_run: [], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [city.id] }], next_name: null, replacements: [], offer: false } as PlayerView['provinces'];
   city.detail!.province = 3;
-  act(() => useEmpirePanel.setState({ wide: true }));
   draw();
   for (const cell of ['build', 'population', 'defence']) {
     act(() => useGame.setState({ selection: null }));
@@ -192,7 +201,7 @@ it('leaves a city alone that its mission gives work', () => {
   const work = vi.spyOn(missions, 'missionWork').mockImplementation((_, id) => (id === city.id ? { name: 'Nine Ways', next } : null));
   draw();
   expect(host.querySelectorAll('.needs')).toHaveLength(0);
-  expect(row(city.id).querySelector('small')?.textContent).toBe('next');
+  expect(row(city.id).querySelector('.ec-build small')?.textContent).toBe('next');
   work.mockRestore();
 });
 
@@ -204,7 +213,7 @@ it('stays in the list after a governor’s question is answered, though a unit w
   view.provinces = { hand_run: [], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: [city!.id] }], next_name: null, replacements: [], offer: false } as PlayerView['provinces'];
   act(() => useGame.setState({ views: [view], selection: { kind: 'city', id: city!.id } }));
   useEmpire.setState({ empire: true });
-  useEmpirePanel.setState({ section: 'Cities' });
+  useEmpirePanel.setState({ beside: true, section: 'Cities' });
   expect(pendingDecisions(view, [])[0]!.kind).toBe('unit');
   act(() => answerForge(city!, false));
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: idle!.id });
@@ -215,36 +224,23 @@ it('stays in the list after a governor’s question is answered, though a unit w
   expect([useGame.getState().selection, useGame.getState().techOpen]).toEqual([null, false]);
 });
 
-it.each(['city', 'unit', 'air'] as const)('goes back to the narrow panel in a window too narrow for it and an open %s panel, and comes back when that closes', (kind) => {
-  act(() => useEmpirePanel.setState({ wide: true }));
+it('always shows all columns in the Cities workspace without changing panelWidth', () => {
   draw();
-  const width = window.innerWidth, columns = () => host.querySelectorAll('thead th').length;
-  const resize = (w: number) => act(() => { Object.assign(window, { innerWidth: w }); window.dispatchEvent(new Event('resize')); });
-  resize(1300);
-  act(() => useGame.setState({ selection: { kind, id: mine()[0]!.id } }));
-  resize(1280);
-  expect(columns()).toBe(8);
-  resize(1279);
-  expect(columns()).toBe(5);
-  act(() => useGame.setState({ selection: null }));
-  expect(columns()).toBe(8);
-  resize(width);
+  expect(host.querySelectorAll('thead th')).toHaveLength(8);
+  expect(panelWidth()).toBe(352);
 });
 
-it('puts the map buttons back on the close map, and the panel back for another game', () => {
+it('keeps panelWidth at 352 px on the Empire map and resets cleanly for another game', () => {
   useEmpire.setState({ ready: true });
   act(() => root.render(<div className="game"><EmpireView /></div>));
-  const game = host.querySelector<HTMLElement>('.game')!, at = (name: string) => game.style.getPropertyValue(name);
   Object.assign(window, { matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }) });
   act(() => shareShown(1));
-  act(() => useEmpirePanel.setState({ section: 'Cities', wide: true }));
-  act(() => window.dispatchEvent(new Event('resize')));
-  expect([panelWidth(), at('--ep-beside')]).toEqual([560, '560px']);
+  act(() => openPanel('Cities'));
+  expect(panelWidth()).toBe(352);
   act(() => shareShown(0));
-  expect(at('--ep-beside')).toBe('352px');
   act(() => shareShown(1));
   act(() => useGame.setState({ client: new FixtureClient() }));
-  expect([panelWidth(), at('--ep-beside'), at('--ep-w'), useEmpirePanel.getState().section]).toEqual([352, '352px', '352px', 'Overview']);
+  expect([panelWidth(), useEmpirePanel.getState().section, useEmpirePanel.getState().beside]).toEqual([352, 'Overview', false]);
   act(() => shareShown(0));
   useEmpire.setState({ ready: false });
 });
@@ -282,14 +278,11 @@ it('says who runs each group in plain words to someone who only watches, with no
   const [a, ...rest] = mine();
   for (const x of rest) x.detail!.province = 3;
   view.provinces = { hand_run: [a!.id], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: rest.map((x) => x.id) }], next_name: null, replacements: [], offer: false, free_choice: true } as PlayerView['provinces'];
-  const heads = () => { draw(); return [...host.querySelectorAll('.ec-group')].map((h) => [h.querySelector('b')!.textContent, h.querySelectorAll('button').length, h.textContent!.includes('Food first')]); };
+  const heads = () => { draw(); return [...host.querySelectorAll('.ec-group')].map((h) => [h.querySelector('b')!.textContent, h.querySelectorAll('button').length, h.textContent!.includes('Food')]); };
   const { observer } = useGame.getState();
-  expect(heads()).toEqual([['Run by you', 0, false], ['Bihar', 1, true]]);
+  expect(heads()).toEqual([['Run by you', 0, false], ['Bihar', 5, true]]);
   act(() => useGame.setState({ observer: { ...observer, active: true, perspective: view.me } }));
-  for (const wide of [false, true]) {
-    act(() => useEmpirePanel.setState({ wide }));
-    expect(heads()).toEqual([['Run by hand', 0, false], ['Bihar', 0, true]]);
-  }
+  expect(heads()).toEqual([['Run by hand', 0, false], ['Bihar', 0, true]]);
   // After your own game ends the cities are still yours, and the focus is settled.
   act(() => useGame.setState({ observer }));
   view = { ...view, finished: true } as PlayerView;
@@ -306,7 +299,6 @@ it('groups a province’s cities, sets what it puts first, and marks a city on t
   expect(ids()[0]).toBe(c!.id);
   expect(row(c!.id).querySelector('button')!.title).toContain('in Bihar');
   expect(host.textContent).toContain('23 cities, 1 above');
-  act(() => button('Food first').click());
   act(() => button('Gold').click());
   expect(useGame.getState().orders[0]).toEqual([{ type: 'SetProvinceFocus', province: 3, focus: 'Gold' }]);
   act(() => useGame.setState({ errors: [[]], orders: [[{ type: 'JoinProvince', city: a!.id }, { type: 'RunByHand', city: rest[0]! }] as Order[]] }));
@@ -314,11 +306,10 @@ it('groups a province’s cities, sets what it puts first, and marks a city on t
   expect(row(rest[0]!).textContent).toContain('Yours next turn');
 });
 
-it('always shows the column the table is sorted by', () => {
-  expect(sectionColumns(false, 'production', false)).toEqual(['name', 'population', 'production', 'gold', 'build']);
-  expect(sectionColumns(false, 'food', false)).toEqual(['name', 'population', 'production', 'food', 'build']);
-  expect(sectionColumns(true, 'food', false)).toHaveLength(8);
-  for (const wide of [true, false]) expect(sectionColumns(wide, 'production', true)).not.toContain('gold');
+it('shows every column, omitting Gold for a no-Gold people', () => {
+  expect(sectionColumns(false)).toEqual(['name', 'population', 'food', 'production', 'gold', 'science', 'defence', 'build']);
+  expect(sectionColumns(true)).not.toContain('gold');
+  expect(sectionColumns(true)).toHaveLength(7);
 });
 
 it('C opens the section, and closes it again', () => {
@@ -334,6 +325,5 @@ it.each([['Inca', ['Balanced', 'Food', 'Industry', 'Science']], ['Egypt', ['Bala
   view.players.find((p) => p.id === view.me)!.faction = faction;
   view.provinces = { hand_run: [], provinces: [{ id: 3, name: 'Bihar', focus: 'Food', cities: mine().map((x) => x.id) }], next_name: null, replacements: [], offer: false } as PlayerView['provinces'];
   draw();
-  act(() => button('Food first').click());
   expect([...host.querySelectorAll('[data-testid="province-focus"] button')].map((b) => b.textContent)).toEqual(offered);
 });
