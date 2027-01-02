@@ -131,11 +131,16 @@ describe('once it is open', () => {
     if (way.team !== undefined) expect(state().diplomacyTeam).toBe(way.team);
     expect(where()).toEqual({ section: way.section, beside: false, zoomed: 0 });
   });
-  it.each(ALL)('%s zooms out from the close 3D map to its section', (_, way) => {
+  it.each(ALL)('%s opens its section from the close 3D map (Trade stays beside it, others zoom out)', (_, way) => {
     game(EMPIRE_AGE, '3D');
     way.go();
-    expect(went).toHaveBeenCalledWith(true);
-    expect(where()).toEqual({ section: way.section, beside: false, zoomed: 1 });
+    if (way.section === 'Trade') {
+      expect(went).not.toHaveBeenCalled();
+      expect(where()).toEqual({ section: 'Trade', beside: true, zoomed: 0 });
+    } else {
+      expect(went).toHaveBeenCalledWith(true);
+      expect(where()).toEqual({ section: way.section, beside: false, zoomed: 1 });
+    }
   });
   it.each(ALL)('%s opens its section beside the 2D map', (_, way) => {
     game(EMPIRE_AGE, '2D');

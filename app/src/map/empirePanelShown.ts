@@ -46,8 +46,9 @@ export function takeKeys() {
 /** Closes what would lie over the panel: the pinned breakdown the link stood in, and any window. */
 const CLEAR = { vpExpanded: false, reportOpen: false, techOpen: false };
 /**
- * Opens a section, asked for by the player's click or key. On the 3D map the Empire view has it once that is open: the map zooms out to
- * it. Everywhere else it stands beside the map.
+ * Opens a section, asked for by the player's click or key. On the 3D map, Cities, Army, Overview and Diplomacy zoom out
+ * to the Empire view once that is open. Trade stays beside the close map unless the player is already in the Empire view.
+ * Everywhere else it stands beside the map.
  * In God view nothing opens for Cities and Army: a line says to pick an empire.
  */
 export function openPanel(section: SectionName) {
@@ -59,7 +60,7 @@ export function openPanel(section: SectionName) {
   }
   closeTips();
   s.set(CLEAR);
-  if (ready && empireOpenIn(s) && !beside) {
+  if (ready && empireOpenIn(s) && !beside && (empire || section !== 'Trade')) {
     openSection(section);
     if (!empire) goTo(true);
     return;

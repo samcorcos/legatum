@@ -68,11 +68,23 @@ describe('where it opens', () => {
     expect([panel().section, state().marketDraft]).toEqual(['Trade', { kind: 'Iron', side: 'sell' }]);
     expect(went).not.toHaveBeenCalled();
   });
-  it('from the Medieval Age the 3D map zooms out to it, and nothing opens beside it', () => {
+  it('from the Medieval Age the 3D map zooms out for Diplomacy, while Trade stays beside the close map', () => {
     start(3, true);
+    act(() => { showGood('Iron', 'sell'); });
+    expect(went).not.toHaveBeenCalled();
+    expect([panel().section, panel().beside, state().marketDraft]).toEqual(['Trade', true, { kind: 'Iron', side: 'sell' }]);
+    expect(tabs()).toEqual(['Overview', 'Cities', 'Army', 'Trade', 'Diplomacy']);
+    act(closePanel);
     act(() => { showEmpire(1); });
     expect(went).toHaveBeenCalledWith(true);
     expect([panel().section, panel().beside, state().diplomacyTeam]).toEqual(['Diplomacy', false, 1]);
+  });
+  it('stays in the Empire view when Trade opens from inside it', () => {
+    start(3, true);
+    act(() => { useEmpire.setState({ empire: true }); shareShown(1); });
+    act(() => { showGood('Steel', 'buy'); });
+    expect(went).not.toHaveBeenCalled();
+    expect([panel().section, panel().beside, state().marketDraft]).toEqual(['Trade', false, { kind: 'Steel', side: 'buy' }]);
   });
   it('on the 2D map it has all five then', () => {
     start(3, false);

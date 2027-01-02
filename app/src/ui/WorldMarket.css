@@ -1,7 +1,69 @@
 /* The world market's parts (WorldMarket.tsx), on a material's page in the Trade section. */
 p.market-none { margin: 0; padding: 24px 28px; font-size: 15px; }
-/* The price's move last turn is a mark beside it. */
-.market-moved { margin-right: 5px; font-size: 10px; color: var(--ink-2); }
+/* Price with coloured arrow, numeric delta / % vs normal, sparklines and 20-turn chart (#5361). */
+.market-price-cell { display: inline-flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
+.market-price-main { display: inline-flex; align-items: center; gap: 3px; font-weight: 600; }
+.market-moved { font-size: 9px; line-height: 1; color: var(--ink-2); }
+.market-moved.up, .market-delta.up { color: var(--good); }
+.market-moved.down, .market-delta.down { color: var(--bad); }
+.market-delta { font: 600 10.5px/1.15 var(--sans); font-variant-numeric: lining-nums tabular-nums; white-space: nowrap; }
+
+/* Inline 20-turn sparkline in the materials table. */
+.market-spark { display: block; overflow: visible; }
+.market-spark-base { stroke: var(--rule-2); stroke-width: 1; stroke-dasharray: 2 2; }
+.market-spark-line { stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.market-spark.up .market-spark-line { stroke: var(--good); }
+.market-spark.up .market-spark-dot { fill: var(--good); }
+.market-spark.down .market-spark-line { stroke: var(--bad); }
+.market-spark.down .market-spark-dot { fill: var(--bad); }
+.market-spark.flat .market-spark-line { stroke: var(--ink-2); }
+.market-spark.flat .market-spark-dot { fill: var(--ink-2); }
+
+/* Compact price strip right under the material heading, and 20-turn price + buy/sell volume chart below the trade form. */
+.market-strip-top { padding: 4px 0 6px; margin-bottom: 4px; border-bottom: 1px solid var(--rule); font-variant-numeric: lining-nums tabular-nums; }
+.market-chart { margin: 10px 0 4px; padding: 7px 10px 7px; border: 1px solid var(--rule); border-radius: 4px; background: color-mix(in srgb, var(--panel-2) 55%, var(--tip-bg)); font-variant-numeric: lining-nums tabular-nums; }
+.market-chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 2px; }
+.market-chart-head h4 { margin: 0 !important; font: 700 12.5px/1.2 var(--display) !important; }
+.market-chart-legend { display: inline-flex; align-items: center; gap: 5px; font-size: 10.5px; color: var(--ink-2); }
+.market-chart-legend i { display: inline-block; width: 7px; height: 7px; border-radius: 1px; }
+.market-chart-legend i.up { background: var(--good); opacity: 0.75; }
+.market-chart-legend i.down { background: var(--bad); opacity: 0.75; }
+.market-strip { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 8px; }
+.market-strip-prices { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 12px; color: var(--ink-2); }
+.market-strip-prices b { color: var(--ink); font-size: 13px; font-weight: 700; }
+.market-strip-norm { font-size: 11px; }
+.market-strip-badges { display: flex; flex-wrap: wrap; gap: 4px; }
+.market-pill { display: inline-flex; align-items: center; padding: 1px 5px; border-radius: 3px; font: 600 11px/1.25 var(--sans); white-space: nowrap; }
+.market-pill.up { color: var(--good); background: color-mix(in srgb, var(--good) 12%, transparent); }
+.market-pill.down { color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); }
+.market-pill.flat { color: var(--ink-2); background: color-mix(in srgb, var(--ink-2) 10%, transparent); }
+.market-svg { display: block; width: 100%; height: auto; cursor: crosshair; }
+.market-grid { stroke: var(--rule); stroke-width: 0.75; }
+.market-axis { fill: var(--ink-2); font: 500 9.5px var(--sans); }
+.market-base-line { stroke: var(--ink-2); stroke-width: 0.9; stroke-dasharray: 3 3; opacity: .55; }
+.market-line { stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.market-svg.up .market-line { stroke: var(--good); }
+.market-svg.up .market-dot { fill: var(--good); }
+.market-svg.up .market-area-top { stop-color: var(--good); stop-opacity: 0.22; }
+.market-svg.up .market-area-bottom { stop-color: var(--good); stop-opacity: 0.01; }
+.market-svg.down .market-line { stroke: var(--bad); }
+.market-svg.down .market-dot { fill: var(--bad); }
+.market-svg.down .market-area-top { stop-color: var(--bad); stop-opacity: 0.22; }
+.market-svg.down .market-area-bottom { stop-color: var(--bad); stop-opacity: 0.01; }
+.market-svg.flat .market-line { stroke: var(--ink-2); }
+.market-svg.flat .market-dot { fill: var(--ink-2); }
+.market-svg.flat .market-area-top { stop-color: var(--ink-2); stop-opacity: 0.14; }
+.market-svg.flat .market-area-bottom { stop-color: var(--ink-2); stop-opacity: 0.01; }
+.market-vol-zero { stroke: var(--rule); stroke-width: 0.75; }
+.market-vol-buy { fill: var(--good); opacity: 0.65; }
+.market-vol-sell { fill: var(--bad); opacity: 0.65; }
+.market-crosshair { stroke: var(--ink-2); stroke-width: 0.9; stroke-dasharray: 2 2; opacity: 0.7; }
+.market-hit { fill: transparent; }
+.market-chart-foot { margin: 4px 0 0; min-height: 16px; font-size: 11.5px; line-height: 1.35; color: var(--ink-2); }
+.market-chart-foot b { color: var(--ink); font-weight: 600; }
+.market-chart-hint { opacity: 0.8; }
+
+.market-news-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
 .market-form, .market-ordered { display: grid; justify-items: start; gap: 9px; }
 .market-field { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font: 14px/1.3 var(--sans); }
 .market-label { min-width: 104px; font-weight: 600; }
