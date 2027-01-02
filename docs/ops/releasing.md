@@ -77,7 +77,7 @@ scripts/build-web.sh
 cd app && npm run e2e:hosted
 ```
 
-When the build has `LEGATUM_GAMES_URL`, the hosted test answers requests to that Worker itself (no test game reaches the real bucket) and fails if no upload was sent. To check that path locally, build with any URL, for example `LEGATUM_GAMES_URL=https://legatum-games.example.workers.dev scripts/build-web.sh`, then run `npm run e2e:hosted`.
+When the build has `LEGATUM_GAMES_URL`, automated browsers suppress uploads by default (`app/src/platform/gameUpload.ts`). The hosted test checks both that an automated session sends nothing and (via a loopback-only test opt-in after intercepting the upload origin) that the upload path still sends a game to the Worker without reaching the real bucket. To check that path locally, build with any URL, for example `LEGATUM_GAMES_URL=https://legatum-games.example.workers.dev scripts/build-web.sh`, then run `npm run e2e:hosted`.
 
 ### Games left open across a deploy
 

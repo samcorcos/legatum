@@ -1,0 +1,7 @@
+## 2027-01-02: Automated browser sessions must not upload to the live game store
+
+[#5266](https://github.com/samcorcos/legatum/issues/5266). `app/src/platform/gameUpload.ts` uploaded any `web-` game whenever `VITE_LEGATUM_GAMES_URL` was set, without checking for browser automation.
+
+- **`navigator.webdriver` alone is not enough.** Playwright, Puppeteer and Selenium set `navigator.webdriver = true`, but launching Chromium directly with `--headless=new --remote-debugging-port=0` and attaching via `connectOverCDP` (as in `docs/ops/loops/playtest-setup.md`) leaves `navigator.webdriver` false while setting `HeadlessChrome` in `navigator.userAgent`. Checking both catches both paths without affecting human players.
+- **Keep Vitest's `happy-dom` tests working.** `happy-dom` sets `navigator.webdriver = true`, so `gameUpload.ts` guards automation suppression with `import.meta.env.MODE !== 'test'` (the same convention as `app/src/feel/sound.ts`), and unit tests cover the production path with `vi.stubEnv('MODE', 'production')`.
+- **Keep the hosted upload smoke test working on production bundles.** `deploy-web.yml` runs `app/e2e-hosted/hosted.spec.ts` against the exact `app/dist` it is about to publish, with the live `LEGATUM_GAMES_URL` baked into both JS and `dist/_headers` (`connect-src`). `hosted.spec.ts` now runs one test with default automation (verifying zero uploads) and opts back in for its visitor test via a loopback-only global matching `GAMES_URL` installed only after `page.route` intercepts that origin.

@@ -13,8 +13,13 @@ game recordings, every seat renamed to its default
 
 ## Automated browser playtests
 
-Start a fresh local game from `https://playlegatum.com/?playtest=astra` after the production
-deployment has been verified. The exact value `astra` marks a local game when it is created.
+Automated browser sessions (`navigator.webdriver === true` or a `HeadlessChrome` user agent) do
+not upload game records to the live store (`app/src/platform/gameUpload.ts`), even on builds
+configured with `LEGATUM_GAMES_URL`.
+
+For manual playtest sessions in an ordinary browser, start a fresh local game from
+`https://playlegatum.com/?playtest=astra` after the production deployment has been verified. The
+exact value `astra` marks a local game when it is created.
 That decision follows the game through saving, Continue, reload, and Load an earlier turn.
 An ordinary saved game keeps uploading when opened from the Astra URL. Other query values
 leave normal upload behavior in place. Hosted online games use the regular upload path.

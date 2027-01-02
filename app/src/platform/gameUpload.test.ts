@@ -374,3 +374,84 @@ it('keeps at most 200 questions a game, for the 10 games asked in last', async (
   expect(askedIn('long')).toEqual([]);
   expect(askedIn('g0')).toHaveLength(1);
 });
+
+it('detects automated browsers from navigator.webdriver and HeadlessChrome user agents', async () => {
+  const { isAutomatedBrowser } = await import('./gameUpload');
+  vi.stubGlobal('navigator', { webdriver: false, userAgent: 'Mozilla/5.0 Chrome/140.0.0.0 Safari/537.36' });
+  expect(isAutomatedBrowser()).toBe(false);
+  vi.stubGlobal('navigator', { webdriver: true, userAgent: 'Mozilla/5.0 Chrome/140.0.0.0 Safari/537.36' });
+  expect(isAutomatedBrowser()).toBe(true);
+  vi.stubGlobal('navigator', { webdriver: false, userAgent: 'Mozilla/5.0 HeadlessChrome/140.0.0.0 Safari/537.36' });
+  expect(isAutomatedBrowser()).toBe(true);
+});
+
+it('suppresses uploads in automated browsers on a live build, while normal human browsers upload', async () => {
+  vi.stubEnv('MODE', 'production');
+  const fetch = vi.fn().mockImplementation(async () => new Response('{}', { status: 200 }));
+  vi.stubGlobal('fetch', fetch);
+
+  // Automated via WebDriver (Playwright, Puppeteer, Selenium).
+  vi.stubGlobal('navigator', { webdriver: true, userAgent: 'Mozilla/5.0 Chrome/140.0.0.0 Safari/537.36' });
+  vi.stubGlobal('window', { location: { hostname: 'playlegatum.com' } });
+  const upload = await import('./gameUpload');
+  expect(upload.uploadsGames()).toBe(false);
+  expect(await upload.uploadGameHistory(recording())).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+
+  // Automated via raw headless Chromium over CDP (webdriver false, HeadlessChrome UA).
+  vi.stubGlobal('navigator', { webdriver: false, userAgent: 'Mozilla/5.0 HeadlessChrome/140.0.0.0 Safari/537.36' });
+  expect(upload.uploadsGames()).toBe(false);
+  expect(await upload.uploadGameHistory(recording())).toBe(false);
+  expect(fetch).not.toHaveBeenCalled();
+
+  // A record produced during an automated session is marked so a later non-automated retry still drops it,
+  // and exporting strips the marker so the file stays valid for the engine.
+  const tagged = upload.historyToRecord({ archive: () => recording(), publicArchive: () => 'public' });
+  expect(JSON.parse(tagged).automated).toBe(true);
+  const blobs: Blob[] = [];
+  vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => { blobs.push(blob as Blob); return 'blob:history'; });
+  vi.stubGlobal('document', { createElement: () => ({ click: vi.fn() }) });
+  const archive = await import('./archive');
+  await archive.exportGameHistory(tagged);
+  expect(JSON.parse(await gunzip(blobs[0]))).toEqual(JSON.parse(recording()));
+
+  // A normal human player's browser uploads normally, while still dropping any previously marked automated record.
+  vi.stubGlobal('navigator', { webdriver: false, userAgent: 'Mozilla/5.0 Chrome/140.0.0.0 Safari/537.36' });
+  expect(upload.uploadsGames()).toBe(true);
+  expect(await upload.uploadGameHistory(tagged)).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
+  expect(await upload.uploadGameHistory(recording())).toBe(true);
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it('allows the hosted smoke test upload override only on loopback and only for the matching upload origin', async () => {
+  vi.stubEnv('MODE', 'production');
+  const fetch = vi.fn().mockImplementation(async () => new Response('{}', { status: 200 }));
+  vi.stubGlobal('fetch', fetch);
+  vi.stubGlobal('navigator', { webdriver: true, userAgent: 'Mozilla/5.0 HeadlessChrome/140.0.0.0 Safari/537.36' });
+  const upload = await import('./gameUpload');
+
+  try {
+    // Non-loopback host: override is ignored.
+    vi.stubGlobal('window', { location: { hostname: 'playlegatum.com' } });
+    (globalThis as Record<string, unknown>).__legatumAllowTestUpload = 'https://games.example';
+    expect(upload.uploadsGames()).toBe(false);
+    expect(await upload.uploadGameHistory(recording())).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+
+    // Loopback host with wrong origin: override is ignored.
+    vi.stubGlobal('window', { location: { hostname: '127.0.0.1' } });
+    (globalThis as Record<string, unknown>).__legatumAllowTestUpload = 'https://other.example';
+    expect(upload.uploadsGames()).toBe(false);
+    expect(await upload.uploadGameHistory(recording())).toBe(false);
+    expect(fetch).not.toHaveBeenCalled();
+
+    // Loopback host with matching origin: test upload path works.
+    (globalThis as Record<string, unknown>).__legatumAllowTestUpload = 'https://games.example';
+    expect(upload.uploadsGames()).toBe(true);
+    expect(await upload.uploadGameHistory(recording())).toBe(true);
+    expect(fetch).toHaveBeenCalledOnce();
+  } finally {
+    delete (globalThis as Record<string, unknown>).__legatumAllowTestUpload;
+  }
+});
