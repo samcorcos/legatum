@@ -70,8 +70,11 @@ wise belongs to the review. Scouts surrounded by impassable terrain or units do 
 an escape flag. A distant hidden threat cannot make a nearby unit appear negligent.
 
 `ai_analysis` in batch JSON contains `games`, seat/win counts by faction, and `rates`.
-Each rate has `faction`, `behavior`, `attacker_faction` (null for all opponents),
-`opportunities`, `incidents`, and `incident_percent` (null when there were no opportunities).
+Each rate has `faction`, `behavior`, `attacker_faction` (a playable faction name, `"Barbarians"`
+for `PlayerId::BARBARIAN` / `255`, or `null` for all opponents), `opportunities`, `incidents`,
+and `incident_percent` (null when there were no opportunities). Visible nearby units and incident
+`attacker_factions` likewise label Barbarians as `"Barbarians"` rather than falling back to a
+playable faction.
 Numerators count incident-bearing entity-turns, not unique bugs; overlapping rules are not
 additive. Counts sum before division. Opponent rows may overlap when multiple factions
 attack in the same turn. Zero-opportunity rows remain visible. Compare matching seeds,

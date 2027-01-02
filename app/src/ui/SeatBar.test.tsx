@@ -124,8 +124,9 @@ it('Ready anyway lists all pending decisions, focuses navigation, and offers one
   act(() => host.querySelector<HTMLButtonElement>('.ready-anyway')!.click());
   const dialog = host.querySelector<HTMLDialogElement>('dialog')!;
   expect(dialog.open).toBe(true);
-  expect(dialog.textContent).toContain('Spearman #0: needs orders');
-  expect(dialog.textContent).toContain('Scout #4: needs orders');
+  expect(dialog.textContent).toContain('Spearman: needs orders');
+  expect(dialog.textContent).toContain('Scout: needs orders');
+  expect(dialog.textContent).not.toMatch(/#\d+/);
   expect(dialog.textContent).toMatch(/Choose what .+ builds/);
   expect(dialog.textContent).toContain('Choose research');
   // A waiting queue isn't empty: the dialog words each decision instead of claiming so.

@@ -1310,7 +1310,7 @@ impl Planner<'_> {
                 .options
                 .iter()
                 .filter(|o| !matches!(o.item, ProductionItem::Unit { .. }))
-                .filter(|o| self.gold_swap_allows(o.item) && self.best_wonder_site(d, o))
+                .filter(|o| self.gold_swap_allows(c, d, o) && self.best_wonder_site(d, o))
                 .filter(|o| {
                     o.yields.total.gold > d.yields.total.gold
                         || finishing_troop
@@ -3374,7 +3374,7 @@ impl Planner<'_> {
                 .filter(|o| {
                     !matches!(o.item, ProductionItem::Unit { .. })
                         && o.item != diwan
-                        && self.gold_swap_allows(o.item)
+                        && self.gold_swap_allows(c, detail, o)
                         && self.best_wonder_site(detail, o)
                 })
                 .max_by_key(|o| (o.yields.total.gold, -o.turns, std::cmp::Reverse(o.item)))
@@ -4289,15 +4289,48 @@ impl Planner<'_> {
         store_full.then(|| self.idle_project(d, None)).flatten()
     }
 
-    /// Whether a Gold-seeking swap (a campaign's Gold clock, a paused troop) may pick `item`. A
+    /// Whether a Gold-seeking swap (a campaign's Gold clock, a paused troop) may pick `o`. A
     /// swapped-out build keeps its banked Production but a project banks nothing, so only
     /// Germany's projects (twice everyone's rate) are worth it; every other empire runs a
     /// project only when nothing is worth building (`idle_project`). Egypt's Grow is not a Gold
     /// or Science project and stays a choice, as before projects opened to everyone (excluding it
     /// cut AI Egypt's win rate from 27% to 6% in the all-Normal sims).
-    pub(crate) fn gold_swap_allows(&self, item: ProductionItem) -> bool {
-        !matches!(item, ProductionItem::Project { project } if project != legatum_core::IndustryProject::Grow)
-            || self.faction == Faction::Germany
+    ///
+    /// Intact Walls (`c.walls && c.walls_hp >= c.walls_max_hp`) stay offered for reinforcement
+    /// (`cost == 1`, `turns == 1`), which core `work_on_walls` clears immediately to
+    /// `producing = None` when no damage lands. Exclude intact Walls, blocked walls work,
+    /// resource-blocked or unplaceable items, and unfinishable non-project options (core
+    /// `turns_needed` returns `>= 1` or `-1` when an item cannot finish; `turns <= 0` rejects
+    /// `-1` unfinishable builds).
+    pub(crate) fn gold_swap_allows(
+        &self,
+        c: &CityView,
+        d: &legatum_core::view::CityDetail,
+        o: &ProductionOption,
+    ) -> bool {
+        if matches!(o.item, ProductionItem::Project { project } if project != legatum_core::IndustryProject::Grow)
+            && self.faction != Faction::Germany
+        {
+            return false;
+        }
+        if matches!(
+            o.item,
+            ProductionItem::Building {
+                building: BuildingKind::Walls
+            }
+        ) && c.walls
+            && c.walls_hp >= c.walls_max_hp
+        {
+            return false;
+        }
+        if (d.walls_blocked && is_walls_work(o.item))
+            || o.resource_blocker.is_some()
+            || o.no_room
+            || (!matches!(o.item, ProductionItem::Project { .. }) && o.turns <= 0)
+        {
+            return false;
+        }
+        true
     }
 
     /// What a city with nothing worth building runs instead (Sam, 2026-11-22: never junk such as
@@ -7214,7 +7247,7 @@ impl Planner<'_> {
                 && let Some(opt) = d
                     .options
                     .iter()
-                    .filter(|o| self.gold_swap_allows(o.item) && self.best_wonder_site(d, o))
+                    .filter(|o| self.gold_swap_allows(c, d, o) && self.best_wonder_site(d, o))
                     .filter(|o| {
                         !matches!(
                             o.item,

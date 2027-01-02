@@ -237,16 +237,15 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
     ...units.map((u): PendingDecision => {
       const issue = failedActions.get(u.id);
       const unitName = itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction);
-      const name = `${unitName} #${u.id}`;
       const fix = issue ? `${unitName}: ${issue.message}${/[.!?]$/.test(issue.message) ? '' : '.'}` : undefined;
       return { kind: 'unit', id: u.id, issue: issue?.message, fix, ...(u.exit_path ? { leaving: true } : {}), ...(healed.has(u.id) && !fix ? { healed: true } : {}),
-        label: fix ? `${fix} Change or remove its order.` : u.exit_path ? `${name}: must leave closed land` : `${name}: ${healed.has(u.id) ? 'healed to full, needs orders' : 'needs orders'}` };
+        label: fix ? `${fix} Change or remove its order.` : u.exit_path ? `${unitName}: must leave closed land` : `${unitName}: ${healed.has(u.id) ? 'healed to full, needs orders' : 'needs orders'}` };
     }),
     // A garrison the occupation lock fortified for you asks for orders once when its city is secure.
     ...releasedUnits(view, valid, local)
       .filter((r) => !units.some((u) => u.id === r.unit))
       .map((r): PendingDecision => ({ kind: 'unit', id: r.unit, released: r.city,
-        label: `${itemName({ kind: 'Unit', unit: view.units.find((u) => u.id === r.unit)!.kind }, view.players.find((p) => p.id === view.me)?.faction)} #${r.unit}: ${r.city} is secure, needs orders` })),
+        label: `${itemName({ kind: 'Unit', unit: view.units.find((u) => u.id === r.unit)!.kind }, view.players.find((p) => p.id === view.me)?.faction)}: ${r.city} is secure, needs orders` })),
     // An aircraft with no order, hold or sleep yet needs orders like any unit, with a target in reach or not.
     ...aircraftNeedingOrders(view, valid, local?.airHeld?.[view.me]).map(({ plane, city, targets }): PendingDecision => {
       const name = itemName({ kind: 'Unit', unit: plane.kind }, view.players.find((p) => p.id === view.me)?.faction);

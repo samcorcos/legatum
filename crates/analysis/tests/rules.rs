@@ -514,3 +514,76 @@ fn a_garrison_holding_under_bombardment_is_flagged_only_when_it_had_a_better_opt
     // The city absorbs the shots, so the garrison itself is never the unit attacked.
     assert_eq!(count(&passive_shooter, Behavior::UnansweredAttack), 0);
 }
+
+#[test]
+fn barbarian_units_and_attackers_are_labeled_barbarians_not_india() {
+    let mut s = fixture();
+    // Ensure neither player is India so any `"India"` in the report proves mislabeling.
+    assert!(s.players.iter().all(|p| p.faction != Faction::India));
+    // Place an AI Scout adjacent to a Barbarian Archer (ranged shot deals 0 retaliation damage,
+    // so the Scout never counts as having responded) with open safe steps -> ScoutNotFleeing.
+    spawn_unit(&mut s, PlayerId(0), UnitKind::Scout, h(8, 6));
+    spawn_unit(&mut s, PlayerId::BARBARIAN, UnitKind::Archer, h(9, 6));
+    // Place a Barbarian Archer in range of an idle AI Pikeman (core's barbarian AI shoots it).
+    spawn_unit(&mut s, PlayerId(0), UnitKind::Pikeman, h(10, 10));
+    spawn_unit(&mut s, PlayerId::BARBARIAN, UnitKind::Archer, h(12, 10));
+    let r = report(&tape(s, vec![OrderMap::new(); 2]));
+    let scout_inc = r
+        .incidents
+        .iter()
+        .find(|i| i.behavior == Behavior::ScoutNotFleeing)
+        .expect("Scout adjacent to Barbarian must flag ScoutNotFleeing");
+    assert_eq!(
+        scout_inc.attacker_factions,
+        vec![legatum_analysis::ActorFaction::Barbarians]
+    );
+    let barb_nearby = scout_inc
+        .context
+        .nearby_visible_units
+        .iter()
+        .find(|u| u.player == PlayerId::BARBARIAN.0)
+        .expect("Barbarian must appear in nearby_visible_units");
+    assert_eq!(
+        barb_nearby.faction,
+        legatum_analysis::ActorFaction::Barbarians
+    );
+    // Any battle-attributed incidents against Barbarians must also attribute to Barbarians.
+    let battle_inc = r
+        .incidents
+        .iter()
+        .find(|i| i.behavior == Behavior::UnansweredAttack)
+        .expect("idle unit shot by Barbarian for 2 turns must flag UnansweredAttack");
+    assert_eq!(
+        battle_inc.attacker_factions,
+        vec![legatum_analysis::ActorFaction::Barbarians]
+    );
+
+    let json = serde_json::to_value(&r).unwrap();
+    let json_str = serde_json::to_string(&json).unwrap();
+    assert!(
+        !json_str.contains("\"India\""),
+        "Barbarians must never be mislabeled as India in report JSON: {json_str}"
+    );
+    assert!(
+        json_str.contains("\"Barbarians\""),
+        "Barbarians must be labeled \"Barbarians\" in report JSON"
+    );
+    assert!(
+        r.rates
+            .iter()
+            .any(|rate| rate.attacker_faction == Some(legatum_analysis::ActorFaction::Barbarians)),
+        "rates must track Barbarians explicitly as an attacker_faction"
+    );
+
+    let mut agg = legatum_analysis::Aggregate::default();
+    agg.add(&r);
+    let md = agg.markdown();
+    assert!(
+        md.contains("| Barbarians |"),
+        "markdown missing Barbarians:\n{md}"
+    );
+    assert!(
+        !md.contains("| India |"),
+        "markdown mislabeled Barbarians as India:\n{md}"
+    );
+}

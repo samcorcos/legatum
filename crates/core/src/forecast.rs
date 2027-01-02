@@ -699,8 +699,9 @@ pub fn ranged_shot_clear(view: &PlayerView, att: &crate::view::UnitView, target:
 
 /// Forecast the specified attack mode using only the player's view and the same combat math
 /// as resolution. Melee assumes the unit reaches the target; it does not predict pathfinding or
-/// simultaneous moves. Ranged returns None if the unit cannot shoot the target at this distance.
-/// Both modes return None when the attacker is in closed foreign territory.
+/// simultaneous moves. Ranged returns None if the unit cannot shoot the target at this distance
+/// or stands in closed foreign territory. Melee returns None when the attacker starts in closed
+/// foreign territory and cannot leave it and reach the target this turn.
 /// Defender selection and damage are the same as [`forecast_attack`].
 pub fn forecast_attack_mode(
     view: &PlayerView,
@@ -799,14 +800,18 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
             return None;
         }
     };
-    if !view.passage_allowed(att.owner, att.kind, view.tile(att.pos)?.owner) {
-        return None;
-    }
     if att.pos == target {
         return None;
     }
     let ranged = mode == AttackMode::Ranged;
     if ranged && !ranged_shot_clear(view, att, target) {
+        return None;
+    }
+    if !ranged
+        && !view.passage_allowed(att.owner, att.kind, view.tile(att.pos)?.owner)
+        && (!crate::data::attacks_in_melee(att.kind)
+            || !combined::can_leave_closed_and_attack(view, att, target))
+    {
         return None;
     }
 

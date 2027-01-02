@@ -6,7 +6,7 @@ pub mod scenario;
 pub use detector::Config;
 use legatum_core::{GameState, resolve_turn, try_new_game, validation::check_setup};
 use legatum_wasm::{history::Recording, tape::Tape};
-pub use report::{Aggregate, Behavior, Incident, Report, write_report};
+pub use report::{ActorFaction, Aggregate, Behavior, Incident, Report, write_report};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 /// Archive replay uses exactly the same compatibility and hash gates as --replay.

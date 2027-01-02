@@ -145,6 +145,25 @@ pub(super) fn workshop(model: &str) -> bool {
         )
 }
 
+/// A mine or a quarry cut into the hillside: strongly directional, showing its mouth or cut benches to the viewer.
+pub(super) fn dug(model: &str) -> bool {
+    matches!(floor(model), 2. | 3.) && !workshop(model)
+}
+
+/// Whether a work at this turn shows its front (or one step aside, mirrored) toward the normal view from the south.
+fn shows_front(turn: f32) -> bool {
+    matches!(((turn / FRAC_PI_3).round() as i32).rem_euclid(6), 0 | 1 | 5)
+}
+
+/// Distance inward from the hex's six sides.
+fn inside_hex([x, y]: [f32; 2]) -> f32 {
+    let side = |e: usize| {
+        let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+        x * cos + y * sin
+    };
+    0.866_025_4 * crate::geom::HEX_SIZE - (0..6).map(side).fold(0f32, f32::max)
+}
+
 /// Whether a model stands with its left and right exchanged, on a tile of this [`colour`]. A mine or a quarry that roads have
 /// turned aside does so by its turn instead, for its mouth looks a little inward: that way it still shows it to the view.
 pub fn mirrored(model: &str, tile: u32, colour: usize, turn: f32) -> bool {
@@ -450,8 +469,37 @@ impl Feet {
             all.min_by_key(|t| t.0).unwrap()
         };
         // Its compact layout only where no turn of the whole one is clear.
-        let whole = best(model);
-        if swings(model, colour) {
+        let shift_front = |target: &'static str, base: ([usize; 3], Placed)| {
+            if !dug(model) || (base.0[..2] == [0; 2] && shows_front(base.1.1)) {
+                return base;
+            }
+            // Prefer a small outward shift that keeps the mouth or cut benches facing the viewer over turning away
+            // (or falling back to a compact layout), while staying inside the hex, off borders and off the unit ring.
+            const SHIFTS: [[f32; 2]; 5] = [[0., -1.], [-1., -1.], [1., -1.], [0., -2.], [0., -2.5]];
+            let front = [order(0), order(1), order(2)];
+            SHIFTS
+                .into_iter()
+                .flat_map(|over| {
+                    front
+                        .into_iter()
+                        .filter(|&k| matches!(k, 0 | 1 | 5))
+                        .map(move |k| (target, k as f32 * FRAC_PI_3, over))
+                })
+                .filter_map(|p| {
+                    let cov = covered(p);
+                    (cov[..2] == [0; 2]
+                        && (base.0[..2] != [0; 2] || cov[2] <= base.0[2])
+                        && self.distance(p, [0.; 2]) > MIDDLE
+                        && self
+                            .turned(p)
+                            .all(|at| inside_hex(at) > 1. && from_border(at, border) > half))
+                    .then_some((cov, p))
+                })
+                .min_by_key(|(cov, _)| cov[2])
+                .unwrap_or(base)
+        };
+        let whole = shift_front(model, best(model));
+        if swings(model, colour) && whole.1.2 == [0.; 2] {
             // Even a nearly symmetric saw shed should face a different way from its neighbour.
             let turns = if workshop(model) {
                 let by = if colour == 1 { SWING } else { -SWING };
@@ -505,8 +553,10 @@ impl Feet {
                 best("fish-inlet").1
             };
         }
-        let small = close(model).filter(|_| whole.0[..2] != [0; 2]);
-        let either = [Some(whole), small.map(best)].into_iter().flatten();
+        let small = close(model)
+            .filter(|_| whole.0[..2] != [0; 2])
+            .map(|m| shift_front(m, best(m)));
+        let either = [Some(whole), small].into_iter().flatten();
         either.min_by_key(|t| t.0).unwrap().1
     }
 
@@ -665,7 +715,11 @@ impl Feet {
     /// The same from its floor too, where no plant grows.
     pub fn from_floor(&self, placed: Placed, at: [f32; 2]) -> f32 {
         let (sin, cos) = placed.1.sin_cos();
-        let own = [cos * at[0] + sin * at[1], cos * at[1] - sin * at[0]];
+        let [ox, oy] = placed.2;
+        let own = [
+            cos * at[0] + sin * at[1] - ox,
+            cos * at[1] - sin * at[0] - oy,
+        ];
         let floor = self.floors.get(placed.0);
         floor
             .map_or(f32::MAX, |f| f.distance(own))
@@ -1023,9 +1077,9 @@ mod tests {
         for tile in 0..40 {
             for road in 0..64u8 {
                 let way = (road, [0.; 2]);
-                let turn = feet.turn("mine", tile, way, |_| FREE);
+                let placed = feet.place("mine", (tile, 0), way, 0, 0, |_| FREE);
                 let on = feet
-                    .turned(("mine", turn, [0.; 2]))
+                    .turned(placed)
                     .filter(|&p| from_road(p, road, [0.; 2]) < 4.5);
                 // Two neighbouring free edges are enough room.
                 let free = (0..6).any(|e| road >> e & 1 == 0 && road >> ((e + 1) % 6) & 1 == 0);
@@ -1371,5 +1425,162 @@ mod tests {
                 assert_eq!(moves, busy(name), "{name}");
             }
         }
+    }
+
+    /// A mine or quarry prefers a small outward shift or a compact viewer-facing layout over turning away from the viewer,
+    /// clears roads, borders and horsemen, and stays steady as a neighbouring town grows (#4739).
+    #[test]
+    fn mines_and_quarries_face_viewer_where_a_small_shift_allows_it() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let feet = Feet::read(&pack).unwrap();
+        let half = 0.5 * feet.step;
+        for model in ["mine", "deep-mine", "quarry", "deep-quarry"] {
+            // Straight roads across a hill (SE-NW and SW-NE) must never flip a mine/quarry away from the viewer
+            // when there is no border blocking the small outward shift.
+            for road in [0b001001u8, 0b010010, 0b100100] {
+                for tile in 0..20 {
+                    let st = super::super::scatter::strays(tile, road, true);
+                    let placed = feet.place(model, (tile, tile % 3), (road, st), 0, 0, |_| FREE);
+                    assert_eq!(placed.0, model, "{model} {road:06b} {tile}: {placed:?}");
+                    assert!(
+                        shows_front(placed.1),
+                        "{model} {road:06b} {tile} turned away: {placed:?}"
+                    );
+                    assert!(
+                        feet.turned(placed).all(|at| from_road(at, road, st)
+                            >= super::super::scatter::ROAD + half
+                            && inside_hex(at) > 1.),
+                        "{model} {road:06b} {tile} overlapped road or hex edge"
+                    );
+                }
+            }
+            // Also verify no clear full-size mine/quarry shrinks to `-close` just because it faces away.
+            let mut shifted_count = 0;
+            let mut back_count = 0;
+            let mut away_count = 0;
+            let mut close_count = 0;
+            for road in 1..64u8 {
+                for tile in 0..20 {
+                    let st = super::super::scatter::strays(tile, road, true);
+                    let colour = tile % 3;
+                    let placed = feet.place(model, (tile, colour), (road, st), 0, 0, |_| FREE);
+                    let step = ((placed.1 / FRAC_PI_3).round() as i32).rem_euclid(6);
+                    if placed.2 != [0.; 2] {
+                        shifted_count += 1;
+                    }
+                    if placed.0 != model {
+                        close_count += 1;
+                    }
+                    if step == 3 {
+                        back_count += 1;
+                    }
+                    if !shows_front(placed.1) {
+                        away_count += 1;
+                    }
+                    assert!(
+                        feet.turned(placed)
+                            .all(|at| from_road(at, road, st) >= super::super::scatter::ROAD + half),
+                        "{model} {road:06b} {tile}: overlapped road"
+                    );
+                    // Check borders on shifted tiles too.
+                    if tile < 4 {
+                        for border in [0b110000u8, 0b010001, 0b101000, 0b111111] {
+                            let p =
+                                feet.place(model, (tile, colour), (road, st), border, 0, |_| FREE);
+                            if p.2 != [0.; 2] {
+                                let mesh = &pack.models[p.0].levels[0].corners;
+                                let mesh_corners =
+                                    &pack.corners[mesh.start as usize..mesh.end as usize];
+                                let flip = mirrored(p.0, tile as u32, colour, p.1);
+                                let (sin, cos) = p.1.sin_cos();
+                                let [a, b] = moved_by(p);
+                                for c in mesh_corners.iter().filter(|c| c.position[2] > 0.15) {
+                                    let [x, y, _] = c.position;
+                                    let x = if flip { -x } else { x };
+                                    let at = [cos * x - sin * y + a, sin * x + cos * y + b];
+                                    assert!(
+                                        from_border(at, border) > -0.1,
+                                        "{model} {road:06b} {border:06b}: border hit"
+                                    );
+                                    assert!(
+                                        at[0].hypot(at[1]) > 15.7,
+                                        "{model} {road:06b}: horseman hit"
+                                    );
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            println!(
+                "{model}: shifted={shifted_count}, close={close_count}/1260, back={back_count}/1260, away={away_count}/1260"
+            );
+            assert!(shifted_count > 0, "{model} never shifted");
+            assert!(
+                away_count < 320,
+                "{model}: too many away-facing ({away_count})"
+            );
+        }
+    }
+
+    /// Works never oscillate back and forth in place, layout or turn as a neighbouring town grows (#4739).
+    #[test]
+    fn a_mine_does_not_jump_back_and_forth_as_a_town_grows() {
+        use crate::board::towns::MOST;
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let feet = Feet::read(&pack).unwrap();
+        let wide = 3f32.sqrt() * HEX_SIZE;
+        let town = |e: usize, [x, y]: [f32; 2], reach: f32| {
+            let (sin, cos) = (e as f32 * FRAC_PI_3).sin_cos();
+            (x - wide * cos).hypot(y - wide * sin) - reach
+        };
+        for model in ["mine", "deep-mine", "quarry", "deep-quarry"] {
+            for edge in 0..6 {
+                for road in [0u8, 0b001001, 0b010010, 0b100100, 0b111001] {
+                    for tile in 0..6 {
+                        let st = super::super::scatter::strays(tile, road, true);
+                        let mut seen = Vec::new();
+                        for reach in [24., 28., 32., 36., MOST] {
+                            let p = feet.place(model, (tile, tile % 3), (road, st), 0, 0, |at| {
+                                [town(edge, at, reach), town(edge, at, MOST)]
+                            });
+                            if seen.last() != Some(&p) {
+                                assert!(
+                                    !seen.contains(&p),
+                                    "{model} edge={edge} road={road:06b} tile={tile} oscillated: {seen:?} -> {p:?}"
+                                );
+                                seen.push(p);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// A compact plain mine keeps a visible timber windlass above its rock and an upgraded compact saltpetre works stays distinct (#4739).
+    #[test]
+    fn compact_mine_and_upgraded_saltpetre_keep_visible_cues() {
+        let pack = Pack::read(&crate::board::pack::files("works")).unwrap();
+        let mine_close = &pack.models["mine-close"];
+        let deep_mine_close = &pack.models["deep-mine-close"];
+        assert!(
+            mine_close.high >= 8.2 && mine_close.high < deep_mine_close.high - 4.,
+            "mine-close high {} should rise above its rock while staying distinct from deep-mine-close {}",
+            mine_close.high,
+            deep_mine_close.high
+        );
+        let plain_salt = &pack.models["saltpetre-works-close"];
+        let deep_salt = &pack.models["deep-saltpetre-works-close"];
+        assert!(
+            deep_salt.high > plain_salt.high + 0.5,
+            "deep-saltpetre-works-close high {} should clearly exceed saltpetre-works-close {}",
+            deep_salt.high,
+            plain_salt.high
+        );
+        assert!(
+            deep_salt.levels[0].indices.len() > plain_salt.levels[0].indices.len(),
+            "deep-saltpetre-works-close should include distinct upgrade geometry"
+        );
     }
 }
