@@ -2033,6 +2033,25 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('victory', e.player === ctx.me ? `The Royal Tomb stands in ${e.name}: your cities build and grow again` : `${possessiveOf(who(ctx, e.player))} Royal Tomb stands in ${e.name}`, {
         at: e.at, players: [e.player], weight: 2, tone: mine(e.player) ? 'good' : 'neutral', icon: 'goal-royal-tomb',
       });
+    case 'HajjStarted':
+      return line('victory', e.player === ctx.me
+        ? `You began the Great Hajj: for ${turnsWord(RULES.hajjTurns)}, all Gold your cities and deposits earn goes equally to met rivals`
+        : `${who(ctx, e.player)} began the Great Hajj: for ${turnsWord(RULES.hajjTurns)}, all Gold its cities and deposits earn goes equally to met rivals`, {
+        players: [e.player], weight: 2, tone: 'neutral', icon: 'yield-gold',
+      });
+    case 'HajjEnded':
+      return line('victory', e.completed
+        ? (e.player === ctx.me
+          ? 'You completed the Great Hajj: your cities and deposits keep their Gold again'
+          : `${who(ctx, e.player)} completed the Great Hajj`)
+        : (e.player === ctx.me
+          ? 'Your Great Hajj ended before finishing: your cities and deposits keep their Gold again'
+          : `${possessiveOf(who(ctx, e.player))} Great Hajj ended before finishing`), {
+        players: [e.player],
+        weight: 2,
+        tone: mine(e.player) ? (e.completed ? 'good' : 'bad') : 'neutral',
+        icon: 'yield-gold',
+      });
     case 'SignalBroadcast': {
       const names = e.receivers.map((r) => who(ctx, r));
       const received = e.receivers.includes(ctx.me);

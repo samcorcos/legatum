@@ -263,25 +263,29 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>, before: &Ho
     }
     record_fights(state, events);
     crate::eras::open_ages(state, events);
-    for id in state
-        .players
-        .iter()
-        .filter(|p| p.alive)
-        .map(|p| p.id)
-        .collect::<Vec<_>>()
-    {
-        // One more turn of work on the royal tomb; at its target the tomb stands.
-        if let Some(city) = crate::goals::tomb_turn_end(state, id) {
-            let c = &state.cities[&city];
-            events.push(Event::TombRaised {
-                player: id,
-                city,
-                name: c.name.clone(),
-                at: c.pos,
-            });
+    for id in state.players.iter().map(|p| p.id).collect::<Vec<_>>() {
+        if state.player(id).alive {
+            // One more turn of work on the royal tomb; at its target the tomb stands.
+            if let Some(city) = crate::goals::tomb_turn_end(state, id) {
+                let c = &state.cities[&city];
+                events.push(Event::TombRaised {
+                    player: id,
+                    city,
+                    name: c.name.clone(),
+                    at: c.pos,
+                });
+            }
         }
         // One more consecutive turn of Mali's Great Hajj; completes at HAJJ_TURNS.
-        crate::goals::hajj_turn_end(state, id);
+        let started_this_turn = events
+            .iter()
+            .any(|e| matches!(e, Event::HajjStarted { player } if *player == id));
+        if let Some(completed) = crate::goals::hajj_turn_end(state, id, started_this_turn) {
+            events.push(Event::HajjEnded {
+                player: id,
+                completed,
+            });
+        }
     }
     crate::missions::update(state, events);
     check_wonders(state, &before.wonders, events);

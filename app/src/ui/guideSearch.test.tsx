@@ -35,6 +35,7 @@ import {
   buildingReferenceFacts,
   effectiveBuildingCost,
   findReferenceEntry,
+  resourceCardSubline,
   resourceReferenceFacts,
   techReferenceFacts,
   techScienceCost,
@@ -621,4 +622,40 @@ it('navigates from an inline chapter link to Reference and back, and renders On 
   const sample = document.createElement('div');
   sample.innerHTML = '<p><b>World wonders.</b> Mission note.</p><h3>World wonders</h3>';
   expect(findHeading(sample, 'World wonders')?.tagName).toBe('H3');
+});
+
+it('shows deposit Gold per turn (scaled with tech) instead of 0 extraction for Mali in Reference', () => {
+  const baseMali = { ...guideContext(), faction: 'Mali' as const, industry: true, known: [] };
+  expect(resourceCardSubline('Iron', baseMali)).toBe('Strategic · 4 Gold / turn');
+  expect(resourceCardSubline('Coal', baseMali)).toBe('Strategic · 6 Gold / turn');
+  expect(resourceCardSubline('Oil', baseMali)).toBe('Strategic · 8 Gold / turn');
+  expect(resourceCardSubline('Silicon', baseMali)).toBe('Strategic · 10 Gold / turn');
+
+  const steamMali = { ...baseMali, known: ['SteamPower' as const] };
+  expect(resourceCardSubline('Iron', steamMali)).toBe('Strategic · 8 Gold / turn');
+  expect(resourceCardSubline('Coal', steamMali)).toBe('Strategic · 12 Gold / turn');
+  expect(resourceCardSubline('Oil', steamMali)).toBe('Strategic · 8 Gold / turn');
+
+  const elecMali = { ...baseMali, known: ['SteamPower' as const, 'Electricity' as const] };
+  expect(resourceCardSubline('Iron', elecMali)).toBe('Strategic · 12 Gold / turn');
+  expect(resourceCardSubline('Oil', elecMali)).toBe('Strategic · 16 Gold / turn');
+
+  const ironFacts = resourceReferenceFacts('Iron', steamMali);
+  expect(ironFacts.depositGoldPerTurn).toBe(8);
+  expect(ironFacts.lead).toContain('pay Gold instead of Iron');
+
+  const maliView = {
+    me: 0,
+    players: [{ id: 0, faction: 'Mali' }],
+    rule_experiments: { industry: true },
+    research: { known: ['SteamPower'], catalog: [], unlocks: [] },
+  } as unknown as PlayerView;
+  useGame.setState({ ...initialGame, screen: 'game', seat: 0, views: [maliView] });
+  useGuide.getState().show('history');
+  useGuide.getState().setCategory('resources');
+  render(<GuideDialog />);
+  expect(screen.getByRole('button', { name: /Iron/ }).textContent).toContain('8 Gold / turn');
+  fireEvent.click(screen.getByRole('button', { name: /Iron/ }));
+  expect(screen.getByLabelText('Iron stats').textContent).toContain('8 Gold / turn (no Iron)');
+  expect(screen.getByLabelText('Iron stats').textContent).not.toContain('0 Iron / turn');
 });

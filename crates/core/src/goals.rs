@@ -556,22 +556,27 @@ pub fn hajj_active(state: &GameState, p: PlayerId) -> bool {
 }
 
 /// End of turn for Mali's Great Hajj: increments consecutive turns while active; resets to 0 if
-/// interrupted or no eligible rival exists. Completes `faction_goal_done` at `HAJJ_TURNS`.
-pub fn hajj_turn_end(state: &mut GameState, p: PlayerId) -> bool {
+/// interrupted or no eligible rival exists. Returns `Some(true)` on completing `HAJJ_TURNS`,
+/// `Some(false)` when an active Hajj ends before finishing, or `None` otherwise.
+pub fn hajj_turn_end(state: &mut GameState, p: PlayerId, started_this_turn: bool) -> Option<bool> {
     if rule(state, p) != GoalRule::Hajj || state.player(p).faction_goal_done {
-        return false;
+        return None;
     }
-    if !hajj_active(state, p) {
-        state.player_mut(p).hajj_turns = 0;
-        return false;
+    if !state.player(p).alive || !hajj_active(state, p) {
+        let was_running = state.player(p).hajj_turns > 0 || started_this_turn;
+        let player = state.player_mut(p);
+        player.hajj_turns = 0;
+        player.hajj_last_paid.clear();
+        return was_running.then_some(false);
     }
     let player = state.player_mut(p);
     player.hajj_turns += 1;
     if player.hajj_turns >= HAJJ_TURNS {
         player.faction_goal_done = true;
-        return true;
+        player.hajj_last_paid.clear();
+        return Some(true);
     }
-    false
+    None
 }
 
 /// Every standing royal tomb, for the public view.

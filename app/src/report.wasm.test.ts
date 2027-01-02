@@ -309,6 +309,8 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   TombStarted: (p) => ({ player: p.player(false), turns: p.of([0, 5, 14, 20]) }),
   TombPaused: (p) => ({ player: p.player(false), turns: 5 }),
   TombRaised: (p) => ({ player: p.player(false), city: p.city(), name: 'Memphis', at: p.tile() }),
+  HajjStarted: (p) => ({ player: p.player(false) }),
+  HajjEnded: (p) => ({ player: p.player(false), completed: p.chance() }),
   SignalBroadcast: (p) => ({ from: p.player(false), receivers: Array.from({ length: p.int(3) }, () => p.player(false)), techs_each: 2 }),
   RoadsLaid: (p) => ({ owner: p.player(false), city: p.city(), at: p.tile(), linked: 4 }),
   VeteranRetired: (p) => ({ player: p.player(false), unit: p.unit(), kind: p.kind(), city: p.city(), retired: 1 + p.int(2), of: 3 }),

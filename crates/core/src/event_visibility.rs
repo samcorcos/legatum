@@ -454,6 +454,8 @@ pub fn visible_events(
                 | Event::TombStarted { .. }
                 | Event::TombPaused { .. }
                 | Event::TombRaised { .. }
+                | Event::HajjStarted { .. }
+                | Event::HajjEnded { .. }
                 | Event::SignalBroadcast { .. }
                 | Event::RoadsLaid { .. }
                 | Event::WildCalled { .. }

@@ -56,7 +56,7 @@ export const PIECE_LORE: Record<string, string> = {
   'Chariot Archer': 'One man drove an Egyptian war chariot while the other shot arrows. The archer also carried a spear.',
   Cossack: 'The Don Cossacks served the tsars as light cavalry on the southern frontier and fought to keep their own privileges.',
   'Warak\'aq': 'An Inca slinger swung a stone in a woven band and let go of one end to send the stone flying.',
-  'Mandekalu Cavalry': 'Malian horsemen rode imported Sahelian and North African steeds, guarding trade routes and exacting tribute across the Niger bend.',
+  'Mandekalu Cavalry': 'Malian horsemen rode imported North African horses, guarding trade routes and exacting tribute across the Niger bend.',
   Keshig: 'The keshig guarded the Mongol khan. Young men in the guard learnt how to move and supply an army.',
   'Alpine Redoubt': 'In 1940 General Guisan planned to concentrate Swiss defence in the Alps, leaving much of the population exposed.',
   'Rice Storehouse': 'Japanese domains counted wealth in koku of rice; castle storehouses held the annual harvest.',

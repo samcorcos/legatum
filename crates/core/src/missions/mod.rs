@@ -785,9 +785,17 @@ pub(crate) fn apply_order(
                 .and_then(|_| r.done_in.clone().or_else(|| Some(here()))),
         )
     });
+    let was_hajj = crate::goals::hajj_active(state, p);
     let freed = auto::project_city(state, p, slot);
     let Some(city) = city else {
         stop(state, p, slot);
+        if was_hajj && !crate::goals::hajj_active(state, p) {
+            state.player_mut(p).hajj_last_paid.clear();
+            events.push(Event::HajjEnded {
+                player: p,
+                completed: false,
+            });
+        }
         auto::release(state, freed, planning, events);
         return;
     };
@@ -810,6 +818,18 @@ pub(crate) fn apply_order(
     });
     let auto = fresh.auto;
     state.player_mut(p).missions.insert(slot.key(), fresh);
+    let now_hajj = crate::goals::hajj_active(state, p);
+    if was_hajj && mission.deeds.contains(&Deed::GreatDeed) {
+        events.push(Event::HajjEnded {
+            player: p,
+            completed: false,
+        });
+        if now_hajj {
+            events.push(Event::HajjStarted { player: p });
+        }
+    } else if !was_hajj && now_hajj {
+        events.push(Event::HajjStarted { player: p });
+    }
     if sight.is_none() {
         for t in named {
             events.push(Event::MissionTarget {
@@ -844,6 +864,9 @@ fn drop_great_deed(state: &mut GameState, p: PlayerId, slot: Slot) {
     player.tomb_work = work.tomb_work;
     player.tomb_turns = work.tomb_turns;
     player.hajj_turns = work.hajj_turns;
+    if work.hajj_turns == 0 {
+        player.hajj_last_paid.clear();
+    }
     player.veterans_retired = work.veterans_retired;
 }
 

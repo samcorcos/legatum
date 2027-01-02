@@ -2076,6 +2076,10 @@ export type Event =
   | { type: 'TombPaused'; player: PlayerId; turns: number }
   /** The Royal Tomb stands in `city`: 2 VP to whoever holds it. Public. */
   | { type: 'TombRaised'; player: PlayerId; city: CityId; name: string; at: Hex }
+  /** Mali began its Great Hajj: 10 consecutive turns of city and deposit Gold split among met Gold-using rivals. Public. */
+  | { type: 'HajjStarted'; player: PlayerId }
+  /** Mali's Great Hajj ended (completed after 10 consecutive turns, or interrupted early). Public. */
+  | { type: 'HajjEnded'; player: PlayerId; completed: boolean }
   | { type: 'SignalBroadcast'; from: PlayerId; receivers: PlayerId[]; techs_each: number }
   | { type: 'RoadsLaid'; owner: PlayerId; city: CityId; at: Hex; linked: number }
   | { type: 'VeteranRetired'; player: PlayerId; unit: UnitId; kind: UnitKind; city: CityId; retired: number; of: number }

@@ -1285,6 +1285,11 @@ pub struct Player {
     /// Mali's Great Hajj (`goals::GoalRule::Hajj`): consecutive turn ends completed so far.
     #[serde(default, skip_serializing_if = "is_zero_u32")]
     pub hajj_turns: u32,
+    /// Mali's Great Hajj: exact share paid to each rival last turn, used like
+    /// `concessions::Record::gold_expected` so each recipient's forecast shows only what it
+    /// actually received without leaking Mali's current turn income. Cleared when inactive.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub hajj_last_paid: BTreeMap<PlayerId, i32>,
     /// Free technologies a rival's Share the Signal broadcast left this empire to choose
     /// (`Action::ChooseFreeTechs`). The prompt persists across turns; nothing auto-picks.
     #[serde(default, skip_serializing_if = "is_zero_u8")]
@@ -1606,6 +1611,7 @@ static BARBARIAN_PLAYER: std::sync::LazyLock<Player> = std::sync::LazyLock::new(
     tomb_turns: 0,
     tomb_city: None,
     hajj_turns: 0,
+    hajj_last_paid: BTreeMap::new(),
     free_techs_pending: 0,
     free_techs_from: None,
     free_techs_captured: None,

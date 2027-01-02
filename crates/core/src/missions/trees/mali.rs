@@ -124,7 +124,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Defend Sikasso’s wall",
                 why: "Stand behind earthen ramparts against modern guns and drive the raiders back.",
-                history: "In the late nineteenth century, Kenedougou’s walled capital of Sikasso withstood a long siege by Samory Touré before falling to French artillery in 1898. Both Sikasso and Samory’s Wassoulou state resisted colonial conquest across southern Mali.",
+                history: "In 1887 and 1888, Kenedougou’s king Tieba Traoré held Sikasso’s earthen walls against Samory Touré’s siege with French support. Ten years later, his successor Babemba Traoré defied French colonial forces until their artillery breached the city in 1898.",
                 site: &[Frontier(5)],
                 deeds: &[
                     Fortify(2),
@@ -230,7 +230,7 @@ pub(super) const TREE: Tree = Tree {
             Mission {
                 name: "Grow the Sahel green",
                 why: "Turn desert sun and restored land into lasting wealth that outlives every mine.",
-                history: "Joined by the African Union’s Great Green Wall and solar power plants such as Ségou’s 33-megawatt array, modern Malian communities are restoring degraded Sahel farmland and turning sunlight into power that never runs dry.",
+                history: "Joined by the African Union’s Great Green Wall and the 50-megawatt Kita Solar Power Station, operating since 2020, modern Malian communities are restoring degraded Sahel farmland and turning sunlight into power that never runs dry.",
                 site: &[Provincial],
                 deeds: &[Improve(Farm, 5), Build(Supermarket), Work(Science, 6)],
                 prize: Prize::Gold { amount: 3_000 },

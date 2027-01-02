@@ -2927,6 +2927,7 @@ fn reset_arena_state(dst: &mut GameState, src: &GameState, dice_seed: u64) {
             tomb_turns,
             tomb_city,
             hajj_turns,
+            hajj_last_paid: _,
             free_techs_pending,
             free_techs_from,
             free_techs_captured,

@@ -6419,11 +6419,19 @@ impl Planner<'_> {
         } else {
             0
         };
-        // A deposit whose resource pays for few uses soon is mined first.
+        // A deposit whose resource pays for few uses soon is mined first. Mali extracts 0 material
+        // from strategic deposits (they pay Gold, already valued via `deposit_gold`), so skip the
+        // material-shortage mine bonus under `mali_no_extraction_rules`.
         let uses_soon = strategic
             .and_then(SupplyKind::from_resource)
             .map_or(i32::MAX, |kind| self.stock_left().uses_soon(kind));
-        let strategic_mine_bonus = if self.mongol_horde()
+        let no_extraction = legatum_core::data::mali_no_extraction_rules(
+            self.view().rule_experiments.faction_rules_off,
+            self.faction,
+        );
+        let strategic_mine_bonus = if no_extraction {
+            0
+        } else if self.mongol_horde()
             && strategic == Some(legatum_core::resources::Resource::Iron)
             && uses_soon < 4
         {
@@ -13198,6 +13206,68 @@ mod coastal_fish_tests {
                 }
             )),
             "Normal Rome turn-85 melee buy must not displace the sole Factory: {budgeted_rome:?}"
+        );
+    }
+
+    #[test]
+    fn mali_no_extraction_skips_strategic_mine_bonus() {
+        use crate::fixture::{ME, ViewBuilder, off};
+        use legatum_core::view::ImprovementPreview;
+        use legatum_core::{ImprovementKind, TechId, Yields};
+
+        // Under MaliNoExtraction, strategic deposits yield 0 material (only Gold via
+        // `deposit_gold`), so Normal Mali must NOT get the +1200 material-shortage mine bonus.
+        let make_score = |ablate_no_extraction: bool| {
+            let mut v = ViewBuilder::new(20, 14)
+                .faction(Faction::Mali)
+                .city_with_detail(1, ME, off(4, 5), 4)
+                .known_techs(&[TechId::Mining, TechId::IronWorking])
+                .build();
+            v.turn = 40;
+            v.turn_limit = Some(200);
+            v.rule_experiments.industry = true;
+            if ablate_no_extraction {
+                v.rule_experiments
+                    .faction_rules_off
+                    .insert(legatum_core::experiments::FactionRule::MaliNoExtraction);
+            }
+            // Zero Iron in stock so `uses_soon < 3` is true.
+            v.stockpiles = vec![crate::fixture::stockpile(
+                legatum_core::SupplyKind::Iron,
+                0,
+                0,
+            )]
+            .into();
+            let mut opt = v.cities[0].detail.as_ref().unwrap().options[0].clone();
+            opt.item = ProductionItem::Improvement {
+                tile: off(5, 5),
+                improvement: ImprovementKind::Mine,
+            };
+            opt.cost = 40;
+            opt.turns = 2;
+            opt.improvement = Some(ImprovementPreview {
+                tile: off(5, 5),
+                resource: Some(legatum_core::resources::Resource::Iron),
+                gain: Yields::new(0, 1, 0, 0),
+                upgrade: None,
+                repair: false,
+            });
+            let mut p = crate::scripted::Planner::new(
+                &v,
+                crate::Knobs::for_faction(Faction::Mali),
+                Faction::Mali,
+                1,
+            );
+            p.difficulty = AiDifficulty::Normal;
+            p.decisions =
+                crate::DecisionParams::builtin_for_difficulty(Faction::Mali, AiDifficulty::Normal);
+            p.improvement_value(&opt)
+        };
+        let mali_score = make_score(false);
+        let ablated_score = make_score(true);
+        assert!(
+            ablated_score - mali_score >= 1200,
+            "Mali with MaliNoExtraction active ({mali_score}) must skip the +1200 strategic_mine_bonus applied when ablated ({ablated_score})"
         );
     }
 }

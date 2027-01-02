@@ -20,4 +20,4 @@ Tool: Antigravity `image-generator` (`gemini-nano-banana-3`), AspectRatio `3:2`,
 | mali-7-1 | Proclaim the Republic | Peaceful 1960 Bamako crowd on a sunlit plaza facing an arcaded civic assembly hall |
 | mali-7-2 | Smuggle the manuscripts | Nocturnal Niger pirogue slipping past Timbuktu by lantern light with riveted manuscript trunks (2012) |
 | mali-8-1 | Guard the Sahel routes | Two unmarked olive-tan wheeled armoured patrol vehicles on a desert highway at dusk |
-| mali-8-2 | Grow the Sahel green | Ségou photovoltaic solar array beside curving Great Green Wall acacia and crop terraces |
+| mali-8-2 | Grow the Sahel green | Kita 50 MW photovoltaic solar array beside curving Great Green Wall acacia and crop terraces |

@@ -307,6 +307,16 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['yours', ev({ type: 'TombRaised', player: 0, city: 1, name: 'Thebes', at: { q: 3, r: 3 } }), 'good'],
     ['theirs', ev({ type: 'TombRaised', player: 2, city: 5, name: 'Memphis', at: { q: 3, r: 3 } }), 'neutral'],
   ],
+  HajjStarted: [
+    ['yours', ev({ type: 'HajjStarted', player: 0 }), 'neutral'],
+    ['theirs', ev({ type: 'HajjStarted', player: 2 }), 'neutral'],
+  ],
+  HajjEnded: [
+    ['yours completed', ev({ type: 'HajjEnded', player: 0, completed: true }), 'good'],
+    ['yours interrupted', ev({ type: 'HajjEnded', player: 0, completed: false }), 'bad'],
+    ['theirs completed', ev({ type: 'HajjEnded', player: 2, completed: true }), 'neutral'],
+    ['theirs interrupted', ev({ type: 'HajjEnded', player: 2, completed: false }), 'neutral'],
+  ],
   VeteranRetired: [['yours', ev({ type: 'VeteranRetired', player: 0, unit: 7, kind: 'Spearman', city: 1, retired: 2, of: 3 }), 'good']],
   WildCalled: [
     ['yours', ev({ type: 'WildCalled', player: 0, camps: 3 }), 'good'],

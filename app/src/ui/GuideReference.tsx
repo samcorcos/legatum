@@ -506,7 +506,12 @@ function ResourceEntryPage({ entry, ctx, onNavigate }: {
       </div>
 
       <dl className="ref-stats" aria-label={`${entry.name} stats`}>
-        {facts.extractionPerTurn !== null && (
+        {facts.depositGoldPerTurn !== null ? (
+          <div className="ref-stat">
+            <dt>Per deposit</dt>
+            <dd className="ref-stat-value">{facts.depositGoldPerTurn} Gold / turn (no {entry.name})</dd>
+          </div>
+        ) : facts.extractionPerTurn !== null && (
           <div className="ref-stat">
             <dt>Per deposit</dt>
             <dd className="ref-stat-value">{facts.extractionPerTurn} {entry.name} / turn</dd>

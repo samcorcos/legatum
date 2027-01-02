@@ -37,12 +37,12 @@ import summarize_matrix  # noqa: E402
 # Deterministic disjoint seed blocks (100,000 seeds apart) so rolling censuses rotate cleanly.
 SEED_BLOCK_BASE = 1_210_001
 SEED_BLOCK_STRIDE = 100_000
-# #1160 keeps the observed seat floor. Six seats per game across 13 factions
-# reach that floor on average at 3,328 games, but any one faction can draw fewer.
+# #1160 keeps the observed seat floor. Six seats per game across 14 factions
+# reach that floor on average at 3,584 games, but any one faction can draw fewer.
 CENSUS_PLAYERS = 6
 CENSUS_FACTIONS = frozenset({
     "Switzerland", "India", "Byzantium", "Germany", "Celts", "Mongols", "Sparta",
-    "Athens", "Aztecs", "Egypt", "Rome", "Russia", "Inca",
+    "Athens", "Aztecs", "Egypt", "Rome", "Russia", "Inca", "Mali",
 })
 SELECTION_MIN_SEATS_PER_FACTION = 1536
 SELECTION_MIN_GAMES = math.ceil(SELECTION_MIN_SEATS_PER_FACTION * len(CENSUS_FACTIONS) / CENSUS_PLAYERS)

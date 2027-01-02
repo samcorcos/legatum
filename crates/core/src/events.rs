@@ -894,6 +894,17 @@ pub enum Event {
         name: String,
         at: Hex,
     },
+    /// Mali began its Great Hajj: for 10 consecutive turns, all Gold earned by Malian cities and
+    /// deposits goes in equal shares to met rivals who can hold Gold. Public.
+    HajjStarted {
+        player: PlayerId,
+    },
+    /// Mali's Great Hajj ended (`completed` is true after 10 consecutive turns, false if
+    /// interrupted before finishing). Public.
+    HajjEnded {
+        player: PlayerId,
+        completed: bool,
+    },
     /// The Athens broadcast (`Action::Broadcast`): `receivers` each owe `techs_each` free
     /// technologies of their own choice. Public.
     SignalBroadcast {

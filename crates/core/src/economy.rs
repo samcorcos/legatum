@@ -1309,17 +1309,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         if has_works && !is_centre && working_farm(state, tile) {
             farms += 1;
         }
-        if tile
-            .resource
-            .filter(|r| {
-                crate::resources::is_strategic(*r)
-                    && crate::resources::known(state.setup.rule_experiments, *r, knows)
-            })
-            .is_some_and(|r| {
-                is_centre
-                    || (!tile.pillaged && crate::improvements::has_resource_improvement(tile, r))
-            })
-        {
+        if is_sankore_deposit(state.setup.rule_experiments, tile, is_centre, knows) {
             sankore_deposits += 1;
         }
         let bonus = crate::improvements::tile_improvement_yields(
@@ -2087,6 +2077,25 @@ pub(crate) fn hajj_payout(state: &GameState, p: PlayerId, city_gold: i32) -> i32
     (city_gold - cut).max(0) + deposit_gold
 }
 
+/// Whether `tile` counts as a working strategic deposit for Mali's Sankore Madrasa.
+fn is_sankore_deposit(
+    rules: crate::experiments::RuleExperiments,
+    tile: &crate::state::Tile,
+    is_centre: bool,
+    knows: impl Fn(TechId) -> bool,
+) -> bool {
+    tile.landmark.is_none()
+        && tile
+            .resource
+            .filter(|r| {
+                crate::resources::is_strategic(*r) && crate::resources::known(rules, *r, knows)
+            })
+            .is_some_and(|r| {
+                is_centre
+                    || (!tile.pillaged && crate::improvements::has_resource_improvement(tile, r))
+            })
+}
+
 /// Working strategic deposits on `city`'s worked land (including city centre), for Sankore Madrasa.
 pub fn sankore_deposits(state: &GameState, city: &City) -> i32 {
     if city.resistance > 0 || crate::limited_wars::is_occupied(state, city) {
@@ -2095,29 +2104,15 @@ pub fn sankore_deposits(state: &GameState, city: &City) -> i32 {
     let rules = state.setup.rule_experiments;
     let owner = state.player(city.owner);
     let knows = |t| owner.techs.contains(&t);
-    let mut count = 0;
-    if let Some(tile) = state.map.get(city.pos)
-        && tile.landmark.is_none()
-        && tile.resource.is_some_and(|r| {
-            crate::resources::is_strategic(r) && crate::resources::known(rules, r, knows)
+    std::iter::once((city.pos, true))
+        .chain(worked_tiles(state, city).into_iter().map(|h| (h, false)))
+        .filter(|&(h, is_centre)| {
+            state
+                .map
+                .get(h)
+                .is_some_and(|tile| is_sankore_deposit(rules, tile, is_centre, knows))
         })
-    {
-        count += 1;
-    }
-    for h in worked_tiles(state, city) {
-        if let Some(tile) = state.map.get(h)
-            && tile.landmark.is_none()
-            && !tile.pillaged
-            && tile.resource.is_some_and(|r| {
-                crate::resources::is_strategic(r)
-                    && crate::resources::known(rules, r, knows)
-                    && crate::improvements::has_resource_improvement(tile, r)
-            })
-        {
-            count += 1;
-        }
-    }
-    count
+        .count() as i32
 }
 
 /// Keep zero earners and city ids. Two cities can have the same name.
@@ -2369,6 +2364,26 @@ fn apply_gold_paid(
     }
 }
 
+/// The rows of `p`'s Gold income for what it expects to receive from any rival's active Great
+/// Hajj. Like `Record::gold_expected`, shows only what `p` received last turn (0 on the first turn
+/// before any payment has arrived), so Mali's current turn income stays private.
+fn apply_hajj_received(state: &GameState, p: crate::types::PlayerId, income: &mut PlayerIncome) {
+    for other in &state.players {
+        if other.id == p || !other.alive || !crate::goals::hajj_active(state, other.id) {
+            continue;
+        }
+        if !crate::goals::hajj_recipients(state, other.id).contains(&p) {
+            continue;
+        }
+        let expected = other.hajj_last_paid.get(&p).copied().unwrap_or(0);
+        let label = format!(
+            "The Great Hajj (from {})",
+            data::faction_name(other.faction)
+        );
+        income.gold.add_shown(label, expected);
+    }
+}
+
 pub(crate) fn player_income_with_wonders(
     state: &GameState,
     p: crate::types::PlayerId,
@@ -2403,6 +2418,7 @@ pub(crate) fn player_income_with_payments(
     if let Some(d) = state.diplomacy.as_ref() {
         apply_gold_paid(state, p, d, paid, &mut income);
     }
+    apply_hajj_received(state, p, &mut income);
     income
 }
 
@@ -2487,6 +2503,7 @@ fn player_income_with_wonders_and_yields(
         });
         apply_gold_paid(state, p, d, &transfers, &mut income);
     }
+    apply_hajj_received(state, p, &mut income);
     income
 }
 
@@ -2526,6 +2543,11 @@ pub(crate) fn player_incomes_all(
             if let Some(income) = slot.as_mut() {
                 apply_gold_paid(state, p.id, d, &transfers, income);
             }
+        }
+    }
+    for (p, slot) in state.players.iter().zip(incomes.iter_mut()) {
+        if let Some(income) = slot.as_mut() {
+            apply_hajj_received(state, p.id, income);
         }
     }
     incomes

@@ -684,3 +684,346 @@ fn ablation_switches_and_no_industry_and_shortage_hints() {
         "fix_clause with 0 mine_gain must point to World Market"
     );
 }
+
+#[test]
+fn great_hajj_conserves_gold_when_a_mine_finishes_on_the_same_turn() {
+    // Regression test for #5329: when Mali finishes a Mine on a strategic deposit on a turn the
+    // Great Hajj is running, total Gold received by met rivals must never exceed the Hajj Gold
+    // deducted from Mali's pre-build income (exact integer-division floor, zero Gold minted).
+    let mut s = flat_game(&[Faction::Mali, Faction::Rome, Faction::Athens], true);
+    let c0 = add_city(&mut s, P0, Hex::new(6, 6), 4);
+    add_city(&mut s, P1, Hex::new(16, 6), 2);
+    add_city(&mut s, P2, Hex::new(6, 16), 2);
+    unlock_all_strategic(&mut s, P0);
+    s.world_age = 3;
+    meet(&mut s, P0, P1);
+    meet(&mut s, P0, P2);
+    let hajj_slot = Slot::all()
+        .find(|sl| sl.has_great_deed(Faction::Mali))
+        .expect("Mali has a GreatDeed mission");
+    let c0_name = s.cities[&c0].name.clone();
+    s.player_mut(P0).missions.insert(
+        Slot::new(1, 1).unwrap().key(),
+        missions::MissionRecord {
+            city: c0,
+            city_name: c0_name,
+            started: 0,
+            base_population: 1,
+            base_gold: 0,
+            active: false,
+            done: Some(1),
+            scoring: true,
+            counts: Vec::new(),
+            fires: BTreeMap::new(),
+            ran: None,
+            auto: false,
+            cut_off: false,
+            targets: Vec::new(),
+            demand: None,
+            travellers: BTreeMap::new(),
+            gifts: BTreeMap::new(),
+            done_in: None,
+        },
+    );
+    // Unimproved Silicon deposit (10 Gold/turn once improved) on a tile owned by Mali's city.
+    let mine_hex = Hex::new(7, 6);
+    place_deposit(&mut s, mine_hex, Resource::Silicon, P0, c0, false);
+    // Start the Great Hajj on turn 1.
+    let begin_order = BTreeMap::from([(
+        P0,
+        vec![Order::PursueMission {
+            chapter: hajj_slot.chapter,
+            route: hajj_slot.route,
+            city: Some(c0),
+            target: None,
+        }],
+    )]);
+    let (mut s, _) = rules::resolve_turn(&s, &begin_order);
+    assert!(goals::hajj_active(&s, P0));
+    assert!(!s.map.get(mine_hex).unwrap().improved);
+
+    // Queue the Silicon improvement with enough stored production to finish THIS turn.
+    let city = s.cities.get_mut(&c0).unwrap();
+    city.producing = Some(ProductionItem::Improvement {
+        tile: mine_hex,
+        improvement: ImprovementKind::QuartzMine,
+    });
+    city.production_stored = 500;
+    let p1_gold_before = s.player(P1).gold;
+    let p2_gold_before = s.player(P2).gold;
+    let p1_own_inc = economy::player_income(&s, P1).gold.total
+        - s.player(P0).hajj_last_paid.get(&P1).copied().unwrap_or(0);
+    let p2_own_inc = economy::player_income(&s, P2).gold.total
+        - s.player(P0).hajj_last_paid.get(&P2).copied().unwrap_or(0);
+    let charged_hajj = economy::player_income(&s, P0)
+        .gold
+        .parts
+        .iter()
+        .find_map(|(l, v)| l.contains("Great Hajj").then_some(-*v))
+        .unwrap_or(0);
+    assert!(charged_hajj > 0);
+
+    let (after, _) = rules::resolve_turn(&s, &BTreeMap::new());
+    assert!(
+        after.map.get(mine_hex).unwrap().improved,
+        "Silicon improvement must have finished on this turn"
+    );
+    let p1_hajj = after.player(P1).gold - p1_gold_before - p1_own_inc;
+    let p2_hajj = after.player(P2).gold - p2_gold_before - p2_own_inc;
+    assert_eq!(p1_hajj, charged_hajj / 2);
+    assert_eq!(p2_hajj, charged_hajj / 2);
+    assert!(
+        p1_hajj + p2_hajj <= charged_hajj,
+        "total rival Hajj receipts ({}) must never exceed Mali's charged Hajj Gold ({charged_hajj})",
+        p1_hajj + p2_hajj
+    );
+}
+
+#[test]
+fn great_hajj_rival_forecasts_public_events_and_privacy() {
+    // 4 players: P0 Mali, P1 Rome (met Gold rival), P2 Athens (unmet Gold rival), P3 Inca (met no-Gold).
+    let mut s = flat_game(
+        &[Faction::Mali, Faction::Rome, Faction::Athens, Faction::Inca],
+        true,
+    );
+    let c0 = add_city(&mut s, P0, Hex::new(6, 6), 4);
+    add_city(&mut s, P1, Hex::new(16, 6), 2);
+    add_city(&mut s, P2, Hex::new(6, 16), 2);
+    add_city(&mut s, P3, Hex::new(16, 16), 2);
+    unlock_all_strategic(&mut s, P0);
+    s.world_age = 3;
+    meet(&mut s, P0, P1);
+    meet(&mut s, P0, P3);
+    // Keep P2 unmet so we verify public event visibility + no unmet Gold receipt.
+    let hajj_slot = Slot::all()
+        .find(|sl| sl.has_great_deed(Faction::Mali))
+        .expect("Mali has a GreatDeed mission");
+    let c0_name = s.cities[&c0].name.clone();
+    s.player_mut(P0).missions.insert(
+        Slot::new(1, 1).unwrap().key(),
+        missions::MissionRecord {
+            city: c0,
+            city_name: c0_name,
+            started: 0,
+            base_population: 1,
+            base_gold: 0,
+            active: false,
+            done: Some(1),
+            scoring: true,
+            counts: Vec::new(),
+            fires: BTreeMap::new(),
+            ran: None,
+            auto: false,
+            cut_off: false,
+            targets: Vec::new(),
+            demand: None,
+            travellers: BTreeMap::new(),
+            gifts: BTreeMap::new(),
+            done_in: None,
+        },
+    );
+    place_deposit(&mut s, Hex::new(7, 6), Resource::Iron, P0, c0, true);
+    s.player_mut(P0).gold = 200;
+
+    let begin_order = BTreeMap::from([(
+        P0,
+        vec![Order::PursueMission {
+            chapter: hajj_slot.chapter,
+            route: hajj_slot.route,
+            city: Some(c0),
+            target: None,
+        }],
+    )]);
+    let (mut cur, start_events) = rules::resolve_turn(&s, &begin_order);
+
+    // 1. Public `HajjStarted` event is emitted and reaches Mali, met rival Rome, and unmet Athens.
+    assert!(
+        start_events
+            .iter()
+            .any(|e| matches!(e, Event::HajjStarted { player } if *player == P0)),
+        "starting the Great Hajj must emit Event::HajjStarted"
+    );
+    let rome_events = legatum_core::event_visibility::visible_events(
+        &start_events,
+        &legatum_core::event_visibility::event_visibility_view(&s, P1),
+        &legatum_core::event_visibility::event_visibility_view(&cur, P1),
+    );
+    assert!(
+        rome_events.iter().any(|e| matches!(
+            e,
+            legatum_core::event_visibility::VisibleEvent::Complete(Event::HajjStarted { player })
+                if *player == P0
+        )),
+        "met rival must receive Event::HajjStarted"
+    );
+    let athens_events = legatum_core::event_visibility::visible_events(
+        &start_events,
+        &legatum_core::event_visibility::event_visibility_view(&s, P2),
+        &legatum_core::event_visibility::event_visibility_view(&cur, P2),
+    );
+    assert!(
+        athens_events.iter().any(|e| matches!(
+            e,
+            legatum_core::event_visibility::VisibleEvent::Complete(Event::HajjStarted { player })
+                if *player == P0
+        )),
+        "unmet rival must also receive public Event::HajjStarted"
+    );
+
+    // 2. Rome sees `"The Great Hajj (from Mali)"` with exact last-turn receipt in income & GoldForecast.
+    let expected_share = cur.player(P0).hajj_last_paid[&P1];
+    assert!(expected_share > 0);
+    let rome_view = player_view(&cur, P1);
+    assert!(
+        rome_view
+            .economy
+            .gold_per_turn
+            .parts
+            .iter()
+            .any(|(l, v)| l == "The Great Hajj (from Mali)" && *v == expected_share),
+        "Rome income breakdown must show Hajj share: {:?}",
+        rome_view.economy.gold_per_turn.parts
+    );
+    let forecast = rome_view
+        .economy
+        .gold_forecast
+        .as_ref()
+        .expect("full view includes GoldForecast")
+        .forecast(&BTreeMap::new());
+    assert!(
+        forecast
+            .parts
+            .iter()
+            .any(|(l, v)| l == "The Great Hajj (from Mali)" && *v == expected_share),
+        "GoldForecast must preserve Hajj recipient row: {:?}",
+        forecast.parts
+    );
+    // Unmet Athens and no-Gold Inca do NOT get a Hajj row.
+    for other in [P2, P3] {
+        let v = player_view(&cur, other);
+        assert!(
+            !v.economy
+                .gold_per_turn
+                .parts
+                .iter()
+                .any(|(l, _)| l.contains("Great Hajj")),
+            "ineligible player {other:?} must not see a Hajj income row"
+        );
+    }
+
+    // 3. Bankruptcy forecast includes the Hajj row (and prevents false bankruptcy).
+    let mut bank_state = cur.clone();
+    bank_state.player_mut(P1).gold = 0;
+    // Give Rome enough units that base income alone would go negative, while Hajj covers it.
+    let base_without_hajj = economy::player_income(&bank_state, P1).gold.total - expected_share;
+    let extra_upkeep_units = (base_without_hajj + expected_share - 1).max(0) + 2;
+    for i in 0..extra_upkeep_units {
+        legatum_core::game::spawn_unit(
+            &mut bank_state,
+            P1,
+            UnitKind::Spearman,
+            Hex::new(15 + (i % 3), 5 + (i / 3)),
+        );
+    }
+    let solvent_view = player_view(&bank_state, P1);
+    assert!(
+        solvent_view.economy.bankruptcy.is_none(),
+        "Hajj income must prevent false bankruptcy warning when it keeps Rome solvent"
+    );
+    // Add enough more units to go negative even with Hajj -> bankruptcy breakdown must list Hajj!
+    for i in 0..(expected_share + 5) {
+        legatum_core::game::spawn_unit(
+            &mut bank_state,
+            P1,
+            UnitKind::Spearman,
+            Hex::new(14 + (i % 4), 8 + (i / 4)),
+        );
+    }
+    let bankrupt_view = player_view(&bank_state, P1);
+    let bk = bankrupt_view
+        .economy
+        .bankruptcy
+        .as_ref()
+        .expect("Rome should now have a bankruptcy warning");
+    assert!(
+        bk.gold
+            .parts
+            .iter()
+            .any(|(l, v)| l == "The Great Hajj (from Mali)" && *v == expected_share),
+        "bankruptcy breakdown must include Hajj row: {:?}",
+        bk.gold.parts
+    );
+
+    // 4. Privacy: mutating Mali's private current-turn income (e.g. adding a Bank + Silicon deposit
+    //    in fog) must NOT change Rome's forecast row until a turn actually resolves.
+    let mut mutated = cur.clone();
+    mutated
+        .cities
+        .get_mut(&c0)
+        .unwrap()
+        .buildings
+        .insert(BuildingKind::Bank);
+    place_deposit(
+        &mut mutated,
+        Hex::new(6, 7),
+        Resource::Silicon,
+        P0,
+        c0,
+        true,
+    );
+    let rome_after_mut = player_view(&mutated, P1);
+    assert_eq!(
+        rome_after_mut.economy.gold_per_turn, rome_view.economy.gold_per_turn,
+        "changing Mali's current turn income must never leak into Rome's forecast"
+    );
+
+    // 5. Stopping the Hajj early emits public `HajjEnded { completed: false }` and clears forecast.
+    let stop_order = BTreeMap::from([(
+        P0,
+        vec![Order::PursueMission {
+            chapter: hajj_slot.chapter,
+            route: hajj_slot.route,
+            city: None,
+            target: None,
+        }],
+    )]);
+    let (after_stop, stop_events) = rules::resolve_turn(&cur, &stop_order);
+    assert!(
+        stop_events.iter().any(
+            |e| matches!(e, Event::HajjEnded { player, completed } if *player == P0 && !*completed)
+        ),
+        "stopping Hajj early must emit Event::HajjEnded {{ completed: false }}"
+    );
+    assert!(
+        !player_view(&after_stop, P1)
+            .economy
+            .gold_per_turn
+            .parts
+            .iter()
+            .any(|(l, _)| l.contains("Great Hajj")),
+        "Rome's Hajj row must clear once Hajj stops"
+    );
+
+    // 6. Completing 9 more turns emits public `HajjEnded { completed: true }` and clears forecast.
+    let mut done_events = Vec::new();
+    for _ in 2..=goals::HAJJ_TURNS {
+        let (next, ev) = rules::resolve_turn(&cur, &BTreeMap::new());
+        cur = next;
+        done_events = ev;
+    }
+    assert!(
+        done_events.iter().any(
+            |e| matches!(e, Event::HajjEnded { player, completed } if *player == P0 && *completed)
+        ),
+        "completing Hajj must emit Event::HajjEnded {{ completed: true }}"
+    );
+    assert!(
+        !player_view(&cur, P1)
+            .economy
+            .gold_per_turn
+            .parts
+            .iter()
+            .any(|(l, _)| l.contains("Great Hajj")),
+        "Rome's Hajj row must clear after Hajj completes"
+    );
+}

@@ -754,6 +754,8 @@ fn hide_in_event(
         | Event::TombStarted { player, .. }
         | Event::TombPaused { player, .. }
         | Event::TombRaised { player, .. }
+        | Event::HajjStarted { player }
+        | Event::HajjEnded { player, .. }
         | Event::WildCalled { player, .. } => seats.player(player),
         Event::FreeTechsChosen {
             from: Some(from), ..
