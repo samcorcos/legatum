@@ -143,6 +143,15 @@ export const PEOPLE_HISTORY: Record<Faction, HistoryReading> = {
       { label: 'In Your Pocket: the Patriotic War of 1812', url: 'https://www.inyourpocket.com/russia/articles/the-patriotic-war-of-1812' },
     ],
   },
+  Mali: {
+    title: 'History of Mali', place: 'Niani, Timbuktu and Cairo', period: '1235 to 1337',
+    summary: 'Around 1235 Sundiata Keita defeated the Sosso king at Kirina and founded the Mali Empire along the upper Niger. Mali grew rich on the goldfields of Bambuk and Buré, trading gold across the Sahara for salt, copper, horses and books. In 1324 Mansa Musa led a vast caravan to Cairo and Mecca. Writing twelve years later, the Arab scholar al-Umari reported that his gifts lowered Cairo’s gold price for years, though historians still debate how long the drop lasted.',
+    sources: [
+      { label: 'World History Commons: al-Umari’s account of Mansa Musa’s visit to Cairo', url: 'https://worldhistorycommons.org/al-umaris-account-mansa-musas-visit-cairo' },
+      { label: 'Encyclopædia Britannica: Mali Empire', url: 'https://www.britannica.com/place/Mali-historical-empire-Africa' },
+      { label: 'UNESCO: Timbuktu', url: 'https://whc.unesco.org/en/list/119/' },
+    ],
+  },
 };
 
 /** How a people plays, from its live faction sheet: its first strength, then what it pays. */

@@ -280,6 +280,8 @@ pub(crate) fn update(state: &mut GameState, events: &mut Vec<Event>, before: &Ho
                 at: c.pos,
             });
         }
+        // One more consecutive turn of Mali's Great Hajj; completes at HAJJ_TURNS.
+        crate::goals::hajj_turn_end(state, id);
     }
     crate::missions::update(state, events);
     check_wonders(state, &before.wonders, events);

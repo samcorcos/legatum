@@ -6,10 +6,10 @@ import { Fragment, type ReactNode } from 'react';
 import { itemName } from '../data';
 import { canTrade, freeNow, offered, rulePurchases, ruleSale, sellable, sellingNow } from '../market';
 import { showGood } from '../map/empireOpen';
-import { RECIPES } from '../industry';
+import { RECIPES, isIndustryMode } from '../industry';
 import { isReadOnlyObserver, useGame } from '../store';
 import { iconUrl, resourceArtUrl } from '../icons';
-import { STRATEGIC_RESOURCES, aWorks, digRate, eraResource, groundShare, runningLow, waitingWorks } from '../resources';
+import { STRATEGIC_RESOURCES, aWorks, digRate, eraResource, groundShare, maliDepositGold, runningLow, waitingWorks } from '../resources';
 import { SMALL_COST, freeStock, needAmount, peaceReserve, shortAmount, shortKind } from '../stockpile';
 import { orderTitle } from '../orders';
 import type { CityView, DepositView, Order, OrderError, PlayerView, ProductionItem, Resource, StockpileView, SupplyKind } from '../types';
@@ -97,12 +97,17 @@ function DepositRows({ deposits, kind, view }: { deposits: readonly DepositView[
   const placeOf = (d: DepositView) => { const city = view.cities.find((c) => c.id === d.city); return city ? `Near ${city.name}` : 'In your land'; };
   const rows = [...deposits].sort((a, b) => (a.turns_left ?? Infinity) - (b.turns_left ?? Infinity) || a.ground.left - b.ground.left);
   const places = rows.map(placeOf);
+  const isMali = view.players.find((p) => p.id === view.me)?.faction === 'Mali';
+  const industry = isIndustryMode(view);
   return <div className="deposit-rows" data-testid={`deposits-${kind}`}>
     {rows.map((d, i) => {
       const place = places[i]!, same = places.filter((p) => p === place).length > 1 ? places.slice(0, i + 1).filter((p) => p === place).length : 0;
+      const pays = isMali
+        ? (d.turns_left ? `+${maliDepositGold(kind, view.research.known, industry, d.ground.left)} Gold` : null)
+        : (d.supply ? signed(d.supply) : null);
       return <div className={`deposit-row${runningLow(d.ground, digRate(view, kind, view.me)) ? ' low' : ''}`} key={`${d.hex.q},${d.hex.r}`}>
         <button type="button" className="link" aria-label={`${place}${same ? `, deposit ${same}` : ''}, show on map`} onClick={() => useGame.getState().jumpTo(d.hex, true, true)}>{place}</button>
-        <span className="deposit-pays">{d.supply ? signed(d.supply) : null}</span>
+        <span className="deposit-pays">{pays}</span>
         <span className="deposit-bar" aria-hidden><i style={{ width: `${Math.max(4, 100 * groundShare(d.ground))}%` }} /></span>
         <b>{d.ground.left}</b><em>{depositNote(d, kind)}</em>
       </div>;

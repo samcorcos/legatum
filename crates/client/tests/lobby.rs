@@ -274,7 +274,14 @@ fn lobby_random_factions_are_deterministic_and_reach_every_faction() {
         );
     }
     for faction in Faction::ALL {
-        assert!(drawn.contains(&faction), "{faction:?} was never drawn");
+        if legatum_client::lobby::BETA.contains(&faction) {
+            assert!(
+                !drawn.contains(&faction),
+                "beta {faction:?} was drawn at random"
+            );
+        } else {
+            assert!(drawn.contains(&faction), "{faction:?} was never drawn");
+        }
     }
 }
 

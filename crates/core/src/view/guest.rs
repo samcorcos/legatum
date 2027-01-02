@@ -539,6 +539,7 @@ fn stranger(p: &PlayerPublic) -> PlayerPublic {
         faction_goal_done: false,
         tomb_work: false,
         tomb_turns: 0,
+        hajj_turns: 0,
         era: 0,
         gold: 0,
         economy: 0,

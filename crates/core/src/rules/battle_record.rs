@@ -125,6 +125,7 @@ pub fn epithets(faction: Option<Faction>) -> [&'static str; 3] {
         Some(Rome) => ["Eagles", "Thunderbolts", "Ironsides"],
         Some(Russia) => ["Firebirds", "Wolfhounds", "Winter Guard"],
         Some(Inca) => ["Condors", "Pumas", "Stone Guard"],
+        Some(Mali) => ["Lions of Manden", "Desert Lancers", "Sankore Guard"],
         None => ["Conquerors", "Slayers", "Old Guard"],
     }
 }
@@ -377,6 +378,8 @@ pub fn nose_art(faction: Option<Faction>, jet: bool) -> [&'static str; 6] {
             "Apu",
             "Huayna",
         ],
+        (Some(Mali), false) => ["Niani", "Djenné", "Bambuk", "Sankore", "Kirina", "Kangaba"],
+        (Some(Mali), true) => ["Harmattan", "Sirocco", "Sahel", "Simoom", "Niger", "Sahara"],
         (None, false) => [
             "Lady Luck",
             "Lucky Star",

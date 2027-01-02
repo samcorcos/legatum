@@ -112,6 +112,9 @@ pub fn names(faction: Faction) -> &'static [&'static str] {
             "Cuahuacan",
             "Axocopan",
         ],
+        Faction::Mali => &[
+            "Bambuk", "Buré", "Manden", "Tekrur", "Macina", "Kaarta", "Galam", "Wagadou",
+        ],
     }
 }
 

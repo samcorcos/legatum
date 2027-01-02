@@ -154,10 +154,10 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
   const ownerRelation = owner && owner.id !== view.me && (!unmetOwner || declaredTeams.includes(owner.team)) ? relationBadgeOf(owner.id, owner.team) : null;
   const resourceStatus = !resource || !kind ? null
     : hasResourceWorks && t.improvement?.pillaged
-      ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? ` and no extra ${RESOURCE_INFO[resource].name}` : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
+      ? `${improvementName(t.improvement.kind, !!t.improvement.upgraded)} (pillaged): no resource bonus${isStrategic(resource) ? (owner?.faction === 'Mali' ? ' and no Gold' : ` and no extra ${RESOURCE_INFO[resource].name}`) : ''} until repaired${t.owner === view.me && builder ? ` from ${builder.name}'s production list` : ''}`
     : hasResourceWorks ? `${improvementName(t.improvement!.kind, !!t.improvement!.upgraded)}: the resource is yielding its bonus`
     : t.owner === null ? watching ? 'Unclaimed' : (isStrategic(resource) ? 'Unclaimed: bring it inside your borders' : 'Unclaimed: bring it inside your borders to improve it')
-    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && lackedResources(pendingSpend(view, orders, errors).spare()).has(resource) ? ` You don’t have enough ${RESOURCE_INFO[resource].name}: take it or find another.` : ''}` : `In ${possessiveName(withThe(ownerName))} territory`)
+    : t.owner !== view.me ? (isStrategic(resource) ? `${empireHolds([ownerName.split(' · ')[0] ?? ownerName])} this deposit.${!watching && faction !== 'Mali' && lackedResources(pendingSpend(view, orders, errors).spare()).has(resource) ? ` You don’t have enough ${RESOURCE_INFO[resource].name}: take it or find another.` : ''}` : `In ${possessiveName(withThe(ownerName))} territory`)
     : dormantNote;
   const terrainBonus = !hasResourceWorks && t.improvement && !t.improvement.pillaged
     ? nileYields(faction, improvedTerrainBonus(t.improvement.kind, !!t.improvement.upgraded, !!t.improvement.railways))
@@ -256,8 +256,8 @@ export function TileCard({ view: shown, hex, anchor, routeWarning, blockedReason
           : `Striped: ${owningCity.name} owns this tile beyond its ${reach}-tile work radius. It gives no yield. It blocks rivals.`}
       </div>}
       {province && !givesUp && <div className="tilecard-row muted" data-testid="tile-province">{provinceMarks(province.id)} inside the border mark {province.name}, a province. Its governor chooses builds when you give no orders.</div>}
-      {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}
-      {enemyHeld && <div className="tilecard-row bad" data-testid="tile-denied">Enemy unit holds the tile: it yields nothing{resource && isStrategic(resource) ? ` and gives no ${RESOURCE_INFO[resource].name}` : ''}.</div>}
+      {barbarianHeld && <div className="tilecard-row bad" data-testid="tile-denied">Barbarians hold the tile: it yields nothing{resource && isStrategic(resource) ? (owner?.faction === 'Mali' ? ' and gives no Gold' : ` and gives no ${RESOURCE_INFO[resource].name}`) : ''}.</div>}
+      {enemyHeld && <div className="tilecard-row bad" data-testid="tile-denied">Enemy unit holds the tile: it yields nothing{resource && isStrategic(resource) ? (owner?.faction === 'Mali' ? ' and gives no Gold' : ` and gives no ${RESOURCE_INFO[resource].name}`) : ''}.</div>}
       {blockedCorridorsAt(view, hex).map((c) => (
         <div key={`cut-${c.from}-${c.to}`} className="tilecard-row bad" data-testid="tile-corridor-blocked">
           <Icon name="ui-alert" size={12} className="ui-mark" /> Production to {corridorCityName(view, c.to)} interrupted at this pass

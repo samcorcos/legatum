@@ -280,6 +280,14 @@ pub(crate) fn plan(
     let demand = &SupplyDemandCache::new(arms);
     let mut out = Vec::new();
     let mut wanted = Vec::new();
+    let hold_cap = if legatum_core::data::mali_no_extraction_rules(
+        view.rule_experiments.faction_rules_off,
+        view.faction_of(view.me),
+    ) {
+        MOST * 3
+    } else {
+        MOST
+    };
     for m in open {
         let deals = Deals::of(view, orders, m.kind);
         // The stock leaves out what our older offers promise.
@@ -287,7 +295,7 @@ pub(crate) fn plan(
         let milli = |n| supply_value::lump_milli_cached(view, demand, m.kind, already, n);
         // The first lot is what the next use lacks.
         let first = supply_value::next_use_lacks(view, demand, m.kind, already);
-        let room = MOST - trades.imports(m.kind) - deals.bought;
+        let room = (hold_cap - trades.imports(m.kind) - deals.bought).min(MOST_A_TURN);
         let best = (first..=room)
             .step_by(LOT as usize)
             .filter_map(|n| {

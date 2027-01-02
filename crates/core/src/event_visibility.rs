@@ -604,6 +604,7 @@ pub fn visible_events(
                 | Event::ResourcesRevealed { player, .. }
                 | Event::DepositLow { player, .. }
                 | Event::DepositEmpty { player, .. }
+                | Event::MandekaluLoot { player, .. }
                 | Event::ResearchQueueAdvanced { player, .. }
                 | Event::OrderFailed { player, .. } => teammates.contains(player),
             };

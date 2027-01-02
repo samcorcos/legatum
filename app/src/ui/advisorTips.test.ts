@@ -808,6 +808,24 @@ describe('situational tips', () => {
     expect(strategyTip(v, {})).toBeNull();
   });
 
+  it('advises Mali to buy materials on the World Market and mentions standing keep-at-least rules', async () => {
+    const v = await game();
+    v.players = v.players.map((p) => (p.id === v.me ? { ...p, faction: 'Mali' as const } : p));
+    v.economy.gold = 200;
+    v.stockpiles = [stockRow('Iron', 0)];
+    v.market = [{ kind: 'Iron', q: 0, buy_price: 460, sell_price: 340, can_sell: 0 }];
+    const tip = strategyTip(v, {});
+    expect(tip).toMatchObject({
+      id: 'tip:resource:mali',
+      title: 'Buy Iron on the World Market',
+    });
+    expect(tip!.why).toContain('Mali’s deposits pay Gold instead of Iron');
+    expect(tip!.detail).toContain('keep at least N');
+    expect(tip!.why).not.toContain('build a Mine');
+    // Does not repeat once shown, and does not show if a MarketBuy is already ordered.
+    expect(strategyTip(v, {}, false, null, [{ type: 'MarketBuy', kind: 'Iron', amount: 10 }])).toBeNull();
+  });
+
   it('never repeats: cooldown per tip, a gap between tips, but holds for the rest of its own turn', async () => {
     const v = await game(30);
     v.economy.gold = 400;

@@ -979,6 +979,7 @@ fn apply_stage(
         let chained = carry.relief.get(&id).map(|_| stage_start);
         let pos = carry.relief.get(&id).copied().unwrap_or(pos);
         flower_wars(state, events, id, owner, kind, pos, stage_start, chained);
+        mandekalu_loot(state, events, id, owner, kind, pos, stage_start, chained);
     }
     promotion::grant_xp(state, &xp, events);
     super::bombard::apply(state, &bombarded, &spilled, events);
@@ -1119,6 +1120,68 @@ fn flower_wars(
                 city,
                 owner,
                 population,
+            });
+        }
+    }
+}
+
+/// Mali's Mandekalu Cavalry: when it destroys a rival empire's unit, Mali gains the strategic and
+/// manufactured materials that unit cost (`industry::unit_costs`).
+#[allow(clippy::too_many_arguments)]
+fn mandekalu_loot(
+    state: &mut GameState,
+    events: &mut Vec<Event>,
+    victim_id: UnitId,
+    victim_owner: PlayerId,
+    victim_kind: UnitKind,
+    victim_at: Hex,
+    stage_start: usize,
+    chained: Option<usize>,
+) {
+    if victim_owner.is_barbarian() {
+        return;
+    }
+    let rules = state.setup.rule_experiments;
+    let costs = crate::industry::unit_costs(rules, victim_kind);
+    if costs.is_empty() {
+        return;
+    }
+    let owners: BTreeSet<_> = kill_participants(
+        events,
+        victim_id,
+        victim_owner,
+        victim_at,
+        stage_start,
+        chained,
+    )
+    .into_iter()
+    .filter_map(|(_, id)| state.units.get(&id?))
+    .filter(|u| {
+        u.hp > 0
+            && !u.owner.is_barbarian()
+            && u.owner != victim_owner
+            && data::is_mandekalu_rules(
+                rules.faction_rules_off,
+                state.player(u.owner).faction,
+                u.kind,
+            )
+    })
+    .map(|u| u.owner)
+    .collect();
+    for owner in owners {
+        let mut materials = Vec::with_capacity(costs.len());
+        for cost in &costs {
+            if cost.amount > 0 {
+                crate::stockpile::add(state, owner, cost.kind, cost.amount);
+                materials.push((cost.kind, cost.amount));
+            }
+        }
+        if !materials.is_empty() {
+            events.push(Event::MandekaluLoot {
+                player: owner,
+                victim: victim_kind,
+                at: victim_at,
+                materials,
             });
         }
     }

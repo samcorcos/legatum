@@ -35,6 +35,7 @@ pub enum FactionChoice {
     Rome,
     Russia,
     Inca,
+    Mali,
     Random,
 }
 
@@ -55,6 +56,7 @@ impl FactionChoice {
             Self::Rome => Faction::Rome,
             Self::Russia => Faction::Russia,
             Self::Inca => Faction::Inca,
+            Self::Mali => Faction::Mali,
             Self::Random => return None,
         })
     }

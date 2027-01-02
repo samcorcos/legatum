@@ -33,6 +33,7 @@ it.each([
   ['Knight', 'Knights'],
   ['Legionary', 'Legionaries'],
   ['Main Battle Tank', 'Main Battle Tanks'],
+  ['Mandekalu Cavalry', 'Mandekalu Cavalry'],
   ['Mechanised Infantry', 'Mechanised Infantry'],
   ['Panzer', 'Panzers'],
   ['Phalangite', 'Phalangites'],

@@ -1373,6 +1373,8 @@ pub fn tech_card_effects_in(
         TechId::SteamPower => {
             effects.push(if faction == Faction::Germany {
                 "Iron and Coal Mines give 2 more a turn"
+            } else if faction == Faction::Mali {
+                "Iron and Coal Mines dig 1 more a turn (+4 Gold on Iron, +6 Gold on Coal)"
             } else {
                 "Iron and Coal Mines give 1 more a turn"
             });
@@ -1380,6 +1382,8 @@ pub fn tech_card_effects_in(
         TechId::Electricity => {
             effects.push(if faction == Faction::Germany {
                 "Every Mine and Oil Well on a deposit gives 2 more a turn"
+            } else if faction == Faction::Mali {
+                "Every Mine and Oil Well on a deposit digs 1 more a turn for extra Gold"
             } else {
                 "Every Mine and Oil Well on a deposit gives 1 more a turn"
             });
@@ -1705,7 +1709,37 @@ pub fn special_unit(faction: Faction) -> UnitKind {
         Faction::Rome => UnitKind::Phalangite,
         Faction::Russia => UnitKind::Cavalry,
         Faction::Inca => UnitKind::Archer,
+        Faction::Mali => UnitKind::Knight,
     }
+}
+
+/// Mali: Sankore Madrasa (replaces University) adds +1 Science per working strategic deposit
+/// on the city's land, up to this cap.
+pub const SANKORE_SCIENCE_PER_DEPOSIT: i32 = 1;
+pub const SANKORE_DEPOSIT_SCIENCE_CAP: i32 = 3;
+
+/// Whether this faction extracts 0 strategic materials from deposits in its land (Mali drawback).
+pub fn mali_no_extraction_rules(off: FactionRuleSet, faction: Faction) -> bool {
+    faction == Faction::Mali && !off.contains(FactionRule::MaliNoExtraction)
+}
+
+/// Whether strategic deposits in this faction's land pay Gold at `market::base_price` per unit dug.
+pub fn mali_deposit_gold_rules(off: FactionRuleSet, faction: Faction) -> bool {
+    faction == Faction::Mali && !off.contains(FactionRule::MaliDepositGold)
+}
+
+/// Whether this faction's unit of this kind is Malian Mandekalu Cavalry (replaces Knight).
+pub fn is_mandekalu_rules(off: FactionRuleSet, faction: Faction, kind: UnitKind) -> bool {
+    faction == Faction::Mali
+        && kind == UnitKind::Knight
+        && !off.contains(FactionRule::MaliMandekalu)
+}
+
+/// Whether this faction's University is Mali's Sankore Madrasa.
+pub fn is_sankore_rules(off: FactionRuleSet, faction: Faction, kind: BuildingKind) -> bool {
+    faction == Faction::Mali
+        && kind == BuildingKind::University
+        && !off.contains(FactionRule::MaliSankore)
 }
 
 /// Whether this faction plays under the Inca Mit'a moneyless economy (no Gold).
@@ -2440,6 +2474,7 @@ pub fn unit_name_for(faction: Faction, kind: UnitKind) -> &'static str {
         (Faction::Egypt, UnitKind::Archer) => "Chariot Archer",
         (Faction::Russia, UnitKind::Cavalry) => "Cossack",
         (Faction::Inca, UnitKind::Archer) => "Warak'aq",
+        (Faction::Mali, UnitKind::Knight) => "Mandekalu Cavalry",
         _ => unit_name(kind),
     }
 }
@@ -2467,7 +2502,7 @@ pub fn plural_unit(name: &str) -> String {
 /// people another empire already plays, the next one nobody plays. The order is that of `FACTION_PALETTE` there.
 pub fn colors_worn(factions: &[Faction]) -> Vec<Faction> {
     use Faction::*;
-    const PALETTE: [Faction; 13] = [
+    const PALETTE: [Faction; 14] = [
         Sparta,
         Athens,
         Byzantium,
@@ -2481,6 +2516,7 @@ pub fn colors_worn(factions: &[Faction]) -> Vec<Faction> {
         Rome,
         Russia,
         Inca,
+        Mali,
     ];
     let mut free = PALETTE.iter().filter(|f| !factions.contains(f));
     (factions.iter().enumerate())
@@ -2510,6 +2546,7 @@ pub fn faction_name(faction: Faction) -> &'static str {
         Faction::Rome => "Rome",
         Faction::Russia => "Russia",
         Faction::Inca => "Inca",
+        Faction::Mali => "Mali",
     }
 }
 
@@ -2529,6 +2566,7 @@ pub fn faction_adjective(faction: Faction) -> &'static str {
         Faction::Rome => "Roman",
         Faction::Russia => "Russian",
         Faction::Inca => "Inca",
+        Faction::Mali => "Malian",
     }
 }
 
@@ -2683,6 +2721,7 @@ pub fn building_name_for(faction: Faction, kind: BuildingKind) -> &'static str {
         (Faction::Rome, BuildingKind::Walls) => "Castrum",
         (Faction::Russia, BuildingKind::Mill) => "Zemstvo",
         (Faction::Inca, BuildingKind::Roadworks) => "Tambos",
+        (Faction::Mali, BuildingKind::University) => "Sankore Madrasa",
         _ => building_name(kind),
     }
 }

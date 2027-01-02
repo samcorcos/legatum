@@ -24,6 +24,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'CityFounded': return 'emblem-founded';
     case 'FlowerWars':
     case 'CityGrew': return 'emblem-growth';
+    case 'MandekaluLoot': return 'unit-knight';
     case 'CityStarved': return 'yield-food';
     case 'ProductionCompleted': return itemIcon(e.item, faction?.(e.owner));
     case 'ItemBought': case 'TileBought': case 'TreatyPayment': return 'yield-gold';

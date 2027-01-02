@@ -499,6 +499,10 @@ fn great_deed(own: &str, subject: &str, faction: Faction) -> String {
             "Make {} more Food a turn than {own} cities and army eat",
             goals::INCA_GRANARIES_NET_FOOD
         ),
+        goals::GoalRule::Hajj => format!(
+            "Complete the Great Hajj: for {} turns running, all Gold {own} cities and deposits earn goes equally to met rivals",
+            goals::HAJJ_TURNS
+        ),
         goals::GoalRule::None => String::new(),
     }
 }

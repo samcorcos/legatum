@@ -207,6 +207,7 @@ impl ViewBuilder {
                 faction_goal_done: true,
                 tomb_work: false,
                 tomb_turns: 0,
+                hajj_turns: 0,
                 era: 1,
                 gold: 0,
                 economy: 0,

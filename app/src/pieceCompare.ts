@@ -109,6 +109,20 @@ const PIECES: Partial<Record<Faction, Record<string, PieceSpec>>> = {
       ],
     },
   },
+  Mali: {
+    'b:University': {
+      against: building('University'),
+      rules: [
+        { text: `+${RULES.sankoreSciencePerDeposit} Science per working strategic deposit on the city’s land, up to +${RULES.sankoreDepositScienceCap}.`, tone: 'good' },
+      ],
+    },
+    'u:Knight': {
+      against: unit('Knight'),
+      rules: [
+        { text: 'When it destroys an enemy unit, Mali gains the strategic and manufactured materials that unit cost.', tone: 'good' },
+      ],
+    },
+  },
 };
 
 /** Russia's pieces under "New rules for peoples": the Conscript, and no Cossack. */

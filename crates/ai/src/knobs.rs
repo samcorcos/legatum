@@ -57,6 +57,8 @@ impl Knobs {
             Faction::Rome => Knobs::new(65, 70, 75, 80, 65),
             Faction::Russia => Knobs::new(75, 70, 65, 85, 55),
             Faction::Inca => Knobs::new(75, 60, 75, 95, 45),
+            // Gold-driven trade empire: develops deposits/markets, stockpiles via World Market.
+            Faction::Mali => Knobs::new(70, 60, 75, 90, 45),
         }
     }
 

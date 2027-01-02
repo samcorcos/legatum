@@ -6360,18 +6360,27 @@ impl Planner<'_> {
         let supply = if let Some(resource) = strategic {
             let techs: legatum_core::kind_set::KindSet<_> =
                 self.view().research.known.iter().copied().collect();
-            3 * crate::supply_value::own_gain_cached(
-                self.view(),
-                &self.supply_demand,
-                resource,
-                legatum_core::resources::mine_supply_gain_for(
-                    self.view().rule_experiments,
-                    self.faction,
-                    &techs,
+            let rules = self.view().rule_experiments;
+            let material_val =
+                3 * crate::supply_value::own_gain_cached(
+                    self.view(),
+                    &self.supply_demand,
                     resource,
-                ),
-            ) * self.decisions.supply_value_percent
-                / 100
+                    legatum_core::resources::mine_supply_gain_for(
+                        rules,
+                        self.faction,
+                        &techs,
+                        resource,
+                    ),
+                ) * self.decisions.supply_value_percent
+                    / 100;
+            let deposit_gold = legatum_core::resources::deposit_gold_gain_for(
+                rules,
+                self.faction,
+                &techs,
+                resource,
+            );
+            material_val + points(legatum_core::Yields::new(0, 0, deposit_gold, 0))
         } else {
             0
         };

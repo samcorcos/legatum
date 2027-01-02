@@ -441,6 +441,13 @@ pub enum Event {
         owner: PlayerId,
         population: i32,
     },
+    /// Mali's Mandekalu Cavalry captured the materials of a destroyed enemy unit.
+    MandekaluLoot {
+        player: PlayerId,
+        victim: UnitKind,
+        at: Hex,
+        materials: Vec<(crate::industry::SupplyKind, i32)>,
+    },
     CityGrew {
         city: CityId,
         owner: PlayerId,

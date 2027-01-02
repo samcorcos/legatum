@@ -469,6 +469,9 @@ pub fn deposit_supply(
     off: crate::experiments::FactionRuleSet,
     mined: bool,
 ) -> i32 {
+    if crate::data::mali_no_extraction_rules(off, faction) {
+        return 0;
+    }
     let base = if mined { SUPPLY_PER_MINE } else { 0 };
     if faction == Faction::Germany
         && !off.contains(crate::experiments::FactionRule::GermanyDoubleSupply)
@@ -516,8 +519,12 @@ pub fn dig_rate(
     SUPPLY_PER_MINE + faster.count() as i32
 }
 
-/// What an empire is paid for `dug` from one deposit. Germany gets twice what leaves the ground.
+/// What an empire is paid for `dug` from one deposit. Mali gets 0 material (while still digging);
+/// Germany gets twice what leaves the ground.
 fn paid_for(rules: crate::experiments::RuleExperiments, faction: Faction, dug: i32) -> i32 {
+    if crate::data::mali_no_extraction_rules(rules.faction_rules_off, faction) {
+        return 0;
+    }
     if faction == Faction::Germany
         && !rules
             .faction_rules_off
@@ -527,6 +534,58 @@ fn paid_for(rules: crate::experiments::RuleExperiments, faction: Faction, dug: i
     } else {
         dug
     }
+}
+
+/// Gold paid per unit dug from a Malian strategic deposit (`market::base_price`):
+/// Iron 4, Niter/Coal 6, Oil 8, Silicon 10.
+pub fn deposit_gold_price(resource: Resource) -> i32 {
+    crate::industry::SupplyKind::from_resource(resource).map_or(0, crate::market::base_price)
+}
+
+/// Gold a working strategic deposit pays `p` this turn (Mali's Gold of Bambuk).
+/// Blocked, pillaged, unmined and occupied-city deposits dig 0 and pay 0 Gold.
+pub fn deposit_gold(state: &GameState, p: PlayerId, deposit: &Deposit) -> i32 {
+    let rules = state.setup.rule_experiments;
+    if !crate::data::mali_deposit_gold_rules(rules.faction_rules_off, state.player(p).faction) {
+        return 0;
+    }
+    digs(state, p, deposit) * deposit_gold_price(deposit.resource)
+}
+
+/// Gold a turn that improving a full strategic deposit of `resource` adds for `faction`
+/// (Mali's Gold of Bambuk, scaling with Steam Power / Electricity dig rate).
+pub fn deposit_gold_gain_for(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    techs: &KindSet<TechId>,
+    resource: Resource,
+) -> i32 {
+    if !crate::data::mali_deposit_gold_rules(rules.faction_rules_off, faction) {
+        return 0;
+    }
+    dig_rate(rules, techs, resource, true) * deposit_gold_price(resource)
+}
+
+/// Dedicated Gold breakdown lines for `p`'s working strategic deposits (Mali), shown outside
+/// city Gold so city modifiers and war weariness never change them.
+pub fn deposit_gold_rows(state: &GameState, p: PlayerId) -> Vec<(String, i32)> {
+    let rules = state.setup.rule_experiments;
+    if !crate::data::mali_deposit_gold_rules(rules.faction_rules_off, state.player(p).faction) {
+        return Vec::new();
+    }
+    deposits(state, p)
+        .into_iter()
+        .filter_map(|d| {
+            let dug = digs(state, p, &d);
+            if dug <= 0 {
+                return None;
+            }
+            let price = deposit_gold_price(d.resource);
+            let gold = dug * price;
+            let place = format!("{} near {}", name(d.resource), city_name(state, d.city));
+            Some((format!("{place} ({dug} × {price} Gold)"), gold))
+        })
+        .collect()
 }
 
 /// What leaves `deposit` this turn as things stand.
@@ -679,11 +738,25 @@ pub(crate) fn deposit_row(state: &GameState, p: PlayerId, deposit: &Deposit) -> 
     }
     let rules = state.setup.rule_experiments;
     let player = state.player(p);
+    let no_extract = crate::data::mali_no_extraction_rules(rules.faction_rules_off, player.faction);
     let improvement = || with_article_name(improvement_name(resource));
     let suffix = if deposit.pillaged {
         format!(" ({} pillaged)", improvement_name(resource))
     } else if !deposit.mined {
-        format!(" (needs {})", improvement())
+        if no_extract
+            && crate::data::mali_deposit_gold_rules(rules.faction_rules_off, player.faction)
+        {
+            format!(" (needs {} for Gold)", improvement())
+        } else {
+            format!(" (needs {})", improvement())
+        }
+    } else if no_extract {
+        let gold = deposit_gold(state, p, deposit);
+        if gold > 0 {
+            format!(" (pays +{gold} Gold, no {})", name(resource))
+        } else {
+            format!(" (extracts no {})", name(resource))
+        }
     } else if let Some(tech) = faster_digging(resource)
         .iter()
         .rfind(|t| rules.industry && player.techs.contains(t))
@@ -916,10 +989,21 @@ pub fn with_article_name(r: &str) -> String {
     format!("{} {r}", if vowel { "an" } else { "a" })
 }
 
+/// Shortage hint for Mali when it cannot extract strategic materials from deposits.
+pub fn mali_fix_clause(resource: Resource) -> String {
+    let r = name(resource);
+    format!(
+        "Mali extracts no {r} from deposits. Buy {r} on the World Market or trade for it with another empire."
+    )
+}
+
 /// The fix, said the same way everywhere: "Bring another Iron deposit inside your borders, or
 /// build a Mine on one for +1 Iron a turn." (each resource's own improvement: "an Oil Well" for Oil). With none yet
 /// (`any` false) only the deposit is named: a Mine adds supply only on one.
 pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
+    if mine_gain == 0 {
+        return mali_fix_clause(resource);
+    }
     let r = name(resource);
     if !any {
         return format!(
@@ -938,9 +1022,16 @@ pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
 /// city it occupies, which waits for Peace. None while one pays, or with no deposit at all.
 pub(crate) fn inactive_advice(
     state: &GameState,
+    p: PlayerId,
     resource: Resource,
     deposits: &[Deposit],
 ) -> Option<String> {
+    if crate::data::mali_no_extraction_rules(
+        state.setup.rule_experiments.faction_rules_off,
+        state.player(p).faction,
+    ) {
+        return None;
+    }
     let own = || deposits.iter().filter(|d| d.resource == resource);
     if own().any(|d| d.supply() > 0) {
         return None;

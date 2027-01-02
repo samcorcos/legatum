@@ -1908,6 +1908,24 @@ pub(crate) fn process_cities_recorded(state: &mut GameState, events: &mut Vec<Ev
     });
     let mut gpt_net: BTreeMap<PlayerId, i64> = BTreeMap::new();
     let mut gpt_received: BTreeMap<PlayerId, i64> = BTreeMap::new();
+    // Mali's Great Hajj: all Gold earned by Malian cities and deposits (already deducted from
+    // Mali's `income.gold.total` in `base_player_income_inner`) is distributed in equal shares to
+    // met Gold-using rivals (excluding teammates and no-Gold empires like Inca).
+    for (p, income) in &incomes {
+        let payout = economy::hajj_payout(state, *p, income.cities.gold);
+        if payout > 0 {
+            let recipients = crate::goals::hajj_recipients(state, *p);
+            if !recipients.is_empty() {
+                let share = payout / recipients.len() as i32;
+                if share > 0 {
+                    for to in recipients {
+                        *gpt_net.entry(to).or_default() += i64::from(share);
+                        *gpt_received.entry(to).or_default() += i64::from(share);
+                    }
+                }
+            }
+        }
+    }
     if let Some(d) = state.diplomacy.as_mut() {
         let mut pay = |from: PlayerId, to: PlayerId, paid: i32| {
             if paid > 0 {

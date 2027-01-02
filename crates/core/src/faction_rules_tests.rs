@@ -837,6 +837,7 @@ fn every_goal_switch_closes_its_great_deed() {
             FactionRule::AthensGoal,
             GoalRule::Broadcast,
         ),
+        (Faction::Mali, FactionRule::MaliGoal, GoalRule::Hajj),
     ];
     for (faction, rule, goal) in pairs {
         assert_eq!(goals::goal_switch(goal), Some(rule));

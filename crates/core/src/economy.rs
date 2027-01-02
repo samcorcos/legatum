@@ -1301,12 +1301,26 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     let has_works = state.setup.rule_experiments.industry
         && city.buildings.has_building(BuildingKind::FertilizerWorks);
     let mut farms = 0;
+    let mut sankore_deposits = 0;
     let mut add_tile_bonus = |tile: &crate::state::Tile, is_centre: bool| {
         if tile.landmark.is_some() {
             return;
         }
         if has_works && !is_centre && working_farm(state, tile) {
             farms += 1;
+        }
+        if tile
+            .resource
+            .filter(|r| {
+                crate::resources::is_strategic(*r)
+                    && crate::resources::known(state.setup.rule_experiments, *r, knows)
+            })
+            .is_some_and(|r| {
+                is_centre
+                    || (!tile.pillaged && crate::improvements::has_resource_improvement(tile, r))
+            })
+        {
+            sankore_deposits += 1;
         }
         let bonus = crate::improvements::tile_improvement_yields(
             state.setup.rule_experiments,
@@ -1445,6 +1459,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         },
         &mut y,
         farms,
+        sankore_deposits,
     );
     y.y
 }
@@ -1508,6 +1523,7 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
     occupied_label: impl FnOnce() -> String,
     y: &mut YieldsBuilder<FULL>,
     fertilized_farms: i32,
+    sankore_deposits: i32,
 ) {
     // Keep low-production starts moving without accelerating already productive cities.
     // Buildings still add their full output; the final floor survives India modifiers.
@@ -1535,6 +1551,21 @@ fn apply_yields_base_modifiers<'a, const FULL: bool>(
             } else {
                 let yields = rules.building_stats_for(faction, building).yields;
                 y.add(data::building_name_for(faction, building), yields);
+                if data::is_sankore_rules(rules.faction_rules_off, faction, building) {
+                    let count = sankore_deposits.min(data::SANKORE_DEPOSIT_SCIENCE_CAP);
+                    if count > 0 {
+                        let bonus = count * data::SANKORE_SCIENCE_PER_DEPOSIT;
+                        y.add(
+                            || {
+                                format!(
+                                    "Sankore Madrasa ({count} working deposit{})",
+                                    if count == 1 { "" } else { "s" }
+                                )
+                            },
+                            Yields::new(0, 0, 0, bonus),
+                        );
+                    }
+                }
             }
             tier = data::building_predecessor(building);
         }
@@ -1718,6 +1749,7 @@ pub struct CityYieldInputs<'a> {
     pub inca_food_upkeep: i32,
     pub corridor_export: i32,
     pub fertilized_farms: i32,
+    pub sankore_deposits: i32,
     pub item: Option<ProductionItem>,
     /// The governor picked `item` (`provinces::boosted`).
     pub governor: bool,
@@ -1764,6 +1796,7 @@ pub fn city_totals_from_tiles(
         String::new,
         &mut y,
         inputs.fertilized_farms,
+        inputs.sankore_deposits,
     );
     apply_yields_item_modifiers::<false>(
         inputs.rules,
@@ -1984,6 +2017,10 @@ struct GoldRates {
     science_to_gold: bool,
     interest: i32,
     weariness: i32,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    deposit_gold: Vec<(String, i32)>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    hajj_active: bool,
 }
 
 impl GoldRates {
@@ -2003,6 +2040,8 @@ impl GoldRates {
             } else {
                 0
             },
+            deposit_gold: crate::resources::deposit_gold_rows(state, p),
+            hajj_active: crate::goals::hajj_active(state, p),
         }
     }
 
@@ -2019,7 +2058,66 @@ impl GoldRates {
         }
         gold.add("Switzerland: interest", self.interest);
         gold.add(crate::limited_wars::WEARINESS_ROW, -cut);
+        let mut deposits_total = 0;
+        for (label, amount) in &self.deposit_gold {
+            deposits_total += *amount;
+            gold.add(label.clone(), *amount);
+        }
+        if self.hajj_active {
+            let hajj_out = (gross - cut).max(0) + deposits_total;
+            if hajj_out > 0 {
+                gold.add("The Great Hajj (paid to met rivals)", -hajj_out);
+            }
+        }
     }
+}
+
+/// Gold paid out to met rivals by Mali's Great Hajj this turn (all Gold earned by cities after
+/// war weariness plus all deposit Gold). 0 when the Hajj is not active.
+pub(crate) fn hajj_payout(state: &GameState, p: PlayerId, city_gold: i32) -> i32 {
+    if !crate::goals::hajj_active(state, p) {
+        return 0;
+    }
+    let weariness = crate::limited_wars::highest_weariness(state, p);
+    let cut = crate::limited_wars::cut_at_weariness(city_gold, weariness);
+    let deposit_gold: i32 = crate::resources::deposit_gold_rows(state, p)
+        .into_iter()
+        .map(|(_, g)| g)
+        .sum();
+    (city_gold - cut).max(0) + deposit_gold
+}
+
+/// Working strategic deposits on `city`'s worked land (including city centre), for Sankore Madrasa.
+pub fn sankore_deposits(state: &GameState, city: &City) -> i32 {
+    if city.resistance > 0 || crate::limited_wars::is_occupied(state, city) {
+        return 0;
+    }
+    let rules = state.setup.rule_experiments;
+    let owner = state.player(city.owner);
+    let knows = |t| owner.techs.contains(&t);
+    let mut count = 0;
+    if let Some(tile) = state.map.get(city.pos)
+        && tile.landmark.is_none()
+        && tile.resource.is_some_and(|r| {
+            crate::resources::is_strategic(r) && crate::resources::known(rules, r, knows)
+        })
+    {
+        count += 1;
+    }
+    for h in worked_tiles(state, city) {
+        if let Some(tile) = state.map.get(h)
+            && tile.landmark.is_none()
+            && !tile.pillaged
+            && tile.resource.is_some_and(|r| {
+                crate::resources::is_strategic(r)
+                    && crate::resources::known(rules, r, knows)
+                    && crate::improvements::has_resource_improvement(tile, r)
+            })
+        {
+            count += 1;
+        }
+    }
+    count
 }
 
 /// Keep zero earners and city ids. Two cities can have the same name.
@@ -4280,6 +4378,8 @@ mod tests {
                 science_to_gold: false,
                 interest: 0,
                 weariness: 0,
+                deposit_gold: Vec::new(),
+                hajj_active: false,
             },
             fixed: vec![("Treaty".into(), 0)],
         };
@@ -4609,6 +4709,7 @@ mod tests {
                 inca_food_upkeep: inca_upkeep,
                 corridor_export: 0,
                 fertilized_farms: fertilizer_farms(&s, c).len() as i32,
+                sankore_deposits: sankore_deposits(&s, c),
                 item: c.producing,
                 governor: crate::provinces::boosted(c, c.producing),
             };

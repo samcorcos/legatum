@@ -419,7 +419,10 @@ fn source_hint(
             let tech = resources::revealed_by(rules, r).map_or("", crate::data::tech_name);
             return format!("{tech} reveals {} on the map.", kind.name());
         }
-        if let Some(advice) = resources::inactive_advice(state, r, deposits) {
+        if crate::data::mali_no_extraction_rules(rules.faction_rules_off, player.faction) {
+            return resources::mali_fix_clause(r);
+        }
+        if let Some(advice) = resources::inactive_advice(state, p, r, deposits) {
             return advice;
         }
         return resources::fix_clause(

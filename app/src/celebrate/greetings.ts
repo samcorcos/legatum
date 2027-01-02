@@ -30,6 +30,7 @@ export const GREETING: Record<Faction, Greeting> = {
   Switzerland: { line: 'The Confederates greet you. Come as a guest and the passes are open. Come as an army and they are not.' },
   India: { native: 'Namaste.', meaning: 'I bow to you.', line: 'The court of Hindustan greets you. Many peoples live under one emperor here. There is room for one more friend.' },
   Russia: { native: 'Zdravstvuyte.', meaning: 'Be in health.', line: 'Moscow greets you. Our lands are wide and our winters are long. Come as a friend, and you will find warmth at our hearth.' },
+  Mali: { line: 'The Mansa greets you from Niani. Our goldfields and caravans reach far across the Sahel. Come in peace, and let us trade.' },
 };
 
 /** Short lines spoken by the other people at the peace table and on receiving a declaration. */
@@ -47,6 +48,7 @@ const PEACE_OFFER: Record<Faction, string> = {
   Switzerland: 'Our cantons ask for quiet in the valleys. Let us agree to peace.',
   India: 'Let the court record an end to this war, and our people tend their fields.',
   Russia: 'Enough blood has been spent on the snow. Let our peoples keep their borders in peace.',
+  Mali: 'War empties treasuries and closes caravan roads. Let our peoples make peace and trade again.',
 };
 
 /** Use losses in this war only. Turns alone add weariness too. */
@@ -70,6 +72,7 @@ export const WAR_REPLY: Record<Faction, string> = {
   Switzerland: 'The passes are narrow, and we know every one.',
   India: 'The court has heard your challenge. Our armies will answer.',
   Russia: 'March into our lands, then. You will find our armies endless and our fields bare.',
+  Mali: 'If you bring war to our caravans, our gold will buy the steel to answer you.',
 };
 
 /** First contact with an empire already at War with you, whoever declared it: never a welcome (#4450). */

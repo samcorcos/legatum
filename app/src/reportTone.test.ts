@@ -176,6 +176,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['theirs', ev({ type: 'ProvinceFormed', owner: 2, city: 5, name: 'Far', at }), 'neutral'],
   ],
   FlowerWars: [['yours', ev({ type: 'FlowerWars', city: 1, owner: 0, population: 3 }), 'good'], ['theirs', ev({ type: 'FlowerWars', city: 1, owner: 2, population: 3 }), 'neutral']],
+  MandekaluLoot: [['yours', ev({ type: 'MandekaluLoot', player: 0, victim: 'Knight', at, materials: [['Steel', 10]] }), 'good'], ['theirs', ev({ type: 'MandekaluLoot', player: 2, victim: 'Knight', at, materials: [['Steel', 10]] }), 'neutral']],
   CityGrew: [['yours', ev({ type: 'CityGrew', city: 1, owner: 0, population: 3 }), 'good']],
   CityStarved: [['yours', ev({ type: 'CityStarved', city: 1, owner: 0, population: 2 }), 'bad']],
   CityLiberated: [

@@ -18,6 +18,7 @@ const BUILDING_CARDS: Record<string, string[]> = {
   Rome: ['Castrum'],
   Russia: ['Zemstvo'],
   Inca: ['Tambos'],
+  Mali: ['Sankore Madrasa'],
 };
 
 const GOAL_BUILDINGS = new Set(['ImperialDiwan', 'YamRelayStation', 'RoyalTomb']);
@@ -77,9 +78,13 @@ describe('faction sheet cards', () => {
     expect(host.querySelector('.fs-sheet-name')!.textContent).toBe(FACTION_INFO.Athens.name);
   });
 
-  it('shows the Beta tag only on a beta faction, and no faction is one now', () => {
+  it('shows the Beta tag only on a beta faction', () => {
     const badge = (f: (typeof FACTIONS)[number]) => sheetOf(f).querySelector('[data-testid="fs-beta"]');
-    for (const f of FACTIONS) expect(badge(f), f).toBeNull();
+    for (const f of FACTIONS) {
+      if (FACTION_SHEETS[f].beta) expect(badge(f)?.textContent, f).toBe('Beta');
+      else expect(badge(f), f).toBeNull();
+    }
+    expect(badge('Mali')?.textContent).toBe('Beta');
     FACTION_SHEETS.Athens.beta = true;
     try {
       expect(badge('Athens')?.textContent).toBe('Beta');

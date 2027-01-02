@@ -117,6 +117,14 @@
             "india_playbook": 0,
             "swiss_playbook": 0,
             "walls_garrison": 0
+          },
+          "Mali": {
+            "army_war_extra": 0,
+            "aztecs_playbook": 0,
+            "celts_playbook": 0,
+            "india_playbook": 0,
+            "swiss_playbook": 0,
+            "walls_garrison": 0
           }
         },
         "name": "genes-off",
@@ -240,6 +248,14 @@
             "india_playbook": 0,
             "swiss_playbook": 0,
             "walls_garrison": 0
+          },
+          "Mali": {
+            "army_war_extra": 0,
+            "aztecs_playbook": 0,
+            "celts_playbook": 0,
+            "india_playbook": 0,
+            "swiss_playbook": 0,
+            "walls_garrison": 0
           }
         },
         "name": "seat-genes-off",
@@ -349,6 +365,14 @@
             "walls_garrison": 1
           },
           "Inca": {
+            "army_war_extra": 1,
+            "aztecs_playbook": 0,
+            "celts_playbook": 0,
+            "india_playbook": 0,
+            "swiss_playbook": 0,
+            "walls_garrison": 1
+          },
+          "Mali": {
             "army_war_extra": 1,
             "aztecs_playbook": 0,
             "celts_playbook": 0,

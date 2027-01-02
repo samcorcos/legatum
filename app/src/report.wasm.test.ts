@@ -11,7 +11,7 @@ import { BUILDING_NAME, IMPROVEMENT_KINDS, TECH_NAME, UNIT_NAME } from './data';
 import { contextFromViews, formatEvents, turnLines } from './format';
 import { distance, hexAt } from './hex';
 import { RESOURCE_INFO } from './resources';
-import type { BuildingKind, Event, Hex, MissionDemand, MissionDrop, PlayerId, PlayerView, ProductionItem, Resource, TechId, UnitKind, Wonder } from './types';
+import type { BuildingKind, Event, Hex, MissionDemand, MissionDrop, PlayerId, PlayerView, ProductionItem, Resource, SupplyKind, TechId, UnitKind, Wonder } from './types';
 import { WasmClient } from './wasmClient';
 import { WONDER_INFO } from './wonders';
 
@@ -260,6 +260,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
   SettlerCaptured: (p) => ({ unit: p.unit(), from: p.player(), to: p.player(), at: p.tile() }),
   CityFounded: (p) => ({ city: p.city(), owner: p.player(false), name: 'Turin', at: p.tile() }),
   FlowerWars: (p) => ({ city: p.city(), owner: p.player(false), population: 5 }),
+  MandekaluLoot: (p) => ({ player: p.player(false), victim: 'Knight' as UnitKind, at: p.tile(), materials: [['Steel', 10]] as [SupplyKind, number][] }),
   CityGrew: (p) => ({ city: p.city(), owner: p.player(false), population: 2 + p.int(10) }),
   CityStarved: (p) => ({ city: p.city(), owner: p.player(false), population: 2 }),
   CityLiberated: (p) => ({ city: p.city(), from: p.player(), to: p.player(), at: p.tile(), ...(p.chance() ? { by: p.player() } : {}) }),

@@ -531,6 +531,7 @@ const UNIQUE_PIECE: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, UniquePiece> & 
   Rome: { name: 'Castrum', replaces: 'Walls', cost: 100, effect: '+10 city strength', requires: 'Masonry', rules: ['Upgrading a melee unit here restores 50 health.'] },
   Russia: { name: 'Zemstvo', replaces: 'Mill', cost: 200, effect: '+4 Food, +1 Production', requires: 'Feudalism', rules: [] },
   Inca: { name: 'Tambos', replaces: 'Roadworks', cost: RULES.tambosCost, effect: '+1 Food', requires: 'Engineering', rules: [`Roads link cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways) for trade, cheaper technologies and shared Food. Friendly units resting here heal ${RULES.tambosHealBonus} more health.`] },
+  Mali: { name: 'Sankore Madrasa', replaces: 'University', cost: 240, effect: '+4 Science', requires: 'Education', rules: [`+${RULES.sankoreSciencePerDeposit} Science per working strategic deposit on the city’s land, up to +${RULES.sankoreDepositScienceCap}.`] },
 };
 /** Egypt's Grow project (the Nile): the city grows with its surplus Food instead of building. */
 export const isGrow = (item: ProductionItem | null | undefined): boolean => item?.kind === 'Project' && item.project === 'Grow';
@@ -594,6 +595,10 @@ const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
     'u:Archer': `Inca slinger. Strikes from ${UNIT_STATS.Archer.range} tiles away, and the target can't hit back.`,
     'b:Roadworks': `Units resting here heal ${RULES.tambosHealBonus} more health.`,
   },
+  Mali: {
+    'u:Knight': 'Malian heavy cavalry. Destroying an enemy unit grants Mali the strategic and manufactured materials that unit cost.',
+    'b:University': `Timbuktu mosque and centre of teaching. Adds +${RULES.sankoreSciencePerDeposit} Science per working strategic deposit on the city’s land, up to +${RULES.sankoreDepositScienceCap}.`,
+  },
 };
 /** The build card's own line for a faction piece: the effect first, short enough to read whole in
  * the production list (the tooltip keeps the full text). */
@@ -620,6 +625,10 @@ const CARD_SUMMARY: Partial<Record<Faction, Partial<Record<string, string>>>> = 
   Inca: {
     'u:Archer': `Hills & Forest cost 1 move; +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills`,
     'b:Roadworks': `+1 Food; links cities within ${RULES.tambosRange} tiles (${RULES.railwaysTambosRange} with Railways)`,
+  },
+  Mali: {
+    'u:Knight': 'Destroying an enemy unit takes the materials that unit cost',
+    'b:University': `+4 Science, plus +${RULES.sankoreSciencePerDeposit} Science per working strategic deposit here (up to +${RULES.sankoreDepositScienceCap})`,
   },
 };
 
@@ -651,6 +660,7 @@ export const GREAT_DEED = {
   Athens: { name: 'Share the Learning', icon: 'building-lyceum', action: 'Share the Learning', rule: () => `Share your learning once: every rival gains ${RULES.signalFreeTechs} free technologies of its choice` },
   Rome: { name: 'Colonia Victrix', icon: 'goal-colonia', rule: () => `Found a city with a level ${RULES.coloniaLevel} melee veteran within ${RULES.coloniaBorderReach} tiles of a rival's land` },
   Inca: { name: 'The Imperial Granaries', icon: 'yield-food', rule: () => `Make at least ${RULES.incaGranariesNetFood} surplus Food a turn across your cities` },
+  Mali: { name: 'The Great Hajj', icon: 'yield-gold', rule: () => `For ${RULES.hajjTurns} turns running, all Gold your cities and deposits earn goes equally to met rivals (you still pay upkeep)` },
 } satisfies Partial<Record<Faction, GreatDeed>>;
 /** The faction's great deed; undefined for the Aztecs and Russia, whose trees ask for none. */
 export const greatDeed = (faction: Faction): GreatDeed | undefined => (GREAT_DEED as Partial<Record<Faction, GreatDeed>>)[faction];
@@ -678,6 +688,7 @@ export const FACTION_INFO: Record<Faction, FactionInfo> = {
   Rome: factionInfo('rome', 'Rome', 'Serve the legion. Earn the land.', 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', 'Legionary replaces the Phalangite: a city it founds starts at population 2. ' + uniquePieceText(UNIQUE_PIECE.Rome), 'Rome cannot train or buy Settlers.'),
   Russia: factionInfo('russia', 'Russia', 'Endless land. Endless levies.', 'Mass Conscription: land military units (melee, ranged, mounted; not Scouts or Aircraft) cost 50% Production and 50% Gold.', `Cossack replaces Cavalry: +${RULES.cossackHomelandPercent}% combat strength in or next to own territory. ` + uniquePieceText(UNIQUE_PIECE.Russia), `Every land military unit requires city population 2+, consumes 1 population on training or purchase, and fights at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`),
   Inca: factionInfo('inca', 'Inca', 'Stone, roads, and full granaries — no coin.', `Mit'a moneyless economy: unit upgrades cost 0 Gold, and zero Gold upkeep for armies or Alliances. Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest, plus any river crossing cost.`, `Warak'aq replaces the Archer: +${RULES.specialUnitNumbers.warakaqHillsBonusPercent}% ranged strength from Hills. ` + uniquePieceText(UNIQUE_PIECE.Inca), `The Inca use no Gold. Each military unit beyond the first two costs ${RULES.incaMitaArmyFoodUpkeep} Food per turn from their cities.`),
+  Mali: factionInfo('mali', 'Mali', 'Gold of Bambuk, trade across the desert.', 'Working strategic deposits pay Gold instead of materials at first market price (Iron 4, Niter and Coal 6, Oil 8, Silicon 10 per unit dug, outside city Gold).', `Mandekalu Cavalry replaces the Knight: destroying an enemy unit takes the materials that unit cost. ` + uniquePieceText(UNIQUE_PIECE.Mali), 'Your strategic deposits give 0 Iron, Niter, Coal, Oil or Silicon (they still run out as they are dug). You must buy materials on the World Market or trade for them.'),
 
 };
 
@@ -737,7 +748,7 @@ export const factionName = (faction: Faction): string => FACTION_INFO[faction].n
 export const FACTION_ADJECTIVE: Record<Faction, string> = {
   Switzerland: 'Swiss', Mongols: 'Mongol', Sparta: 'Spartan', Germany: 'German',
   Aztecs: 'Aztec', India: 'Indian', Byzantium: 'Byzantine', Celts: 'Celtic', Athens: 'Athenian',
-  Egypt: 'Egyptian', Rome: 'Roman', Russia: 'Russian', Inca: 'Inca',
+  Egypt: 'Egyptian', Rome: 'Roman', Russia: 'Russian', Inca: 'Inca', Mali: 'Malian',
 };
 
 /** Faction replacement names, generated from core (`data::building_name_for`, `unit_name_for`). */
@@ -880,6 +891,7 @@ export const FACTION_PIECES: Record<Exclude<Faction, 'Aztecs' | 'Celts'>, { item
   Rome: { item: { kind: 'Building', building: 'Walls' }, name: 'Castrum' },
   Russia: { item: { kind: 'Building', building: 'Mill' }, name: 'Zemstvo' },
   Inca: { item: { kind: 'Building', building: 'Roadworks' }, name: 'Tambos' },
+  Mali: { item: { kind: 'Building', building: 'University' }, name: 'Sankore Madrasa' },
 };
 
 /** What a production card says about an item: a faction piece's own short line, else the description. */
@@ -1125,6 +1137,7 @@ const FACTION_UNIT_ICON: Partial<Record<Faction, Partial<Record<UnitKind, string
   Aztecs: { Spearman: 'unit-eaglewarrior' }, Egypt: { Archer: 'unit-chariot-archer' }, Celts: { Phalangite: 'unit-gaesatae' }, Athens: { CompositeArcher: 'unit-peltast' },
   India: { Knight: 'unit-warelephant' }, Switzerland: { Pikeman: 'unit-reislaufer' }, Germany: { Tank: 'unit-panzer' },
   Inca: { Archer: 'unit-archer' },
+  Mali: { Knight: 'unit-knight' },
 };
 const FACTION_BUILDING_ICON: Partial<Record<Faction, Partial<Record<BuildingKind, string>>>> = {
   Switzerland: { Walls: 'building-alpineredoubt' }, Germany: { Forge: 'building-foundry' },
@@ -1133,6 +1146,7 @@ const FACTION_BUILDING_ICON: Partial<Record<Faction, Partial<Record<BuildingKind
   Egypt: { Granary: 'building-royalgranary' },
   Rome: { Walls: 'building-castrum' },
   Inca: { Roadworks: 'building-roadworks' },
+  Mali: { University: 'building-university' },
 };
 
 /** A unit's icon name: its faction replacement's own icon when `faction` has one. */
@@ -1226,6 +1240,7 @@ export function specialUnitEdge(faction: Faction): string {
     case 'Rome': return 'A city it founds starts at population 2';
     case 'Russia': return peoplesRules ? CONSCRIPT_EDGE : `+${RULES.cossackHomelandPercent}% combat strength in or next to own territory`;
     case 'Inca': return `Ignores Hills & Forest movement penalties; +${n.warakaqHillsBonusPercent}% ranged strength when attacking from Hills`;
+    case 'Mali': return 'When it destroys an enemy unit, Mali takes the materials that unit cost';
   }
 }
 export function buildingStatsFor(faction: Faction, kind: BuildingKind) {

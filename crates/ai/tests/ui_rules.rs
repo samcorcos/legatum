@@ -463,6 +463,9 @@ fn ui_rules_match_core() {
         "coloniaLevel": goals::COLONIA_LEVEL,
         "coloniaBorderReach": goals::COLONIA_BORDER_REACH,
         "tombTurns": goals::TOMB_TURNS,
+        "hajjTurns": goals::HAJJ_TURNS,
+        "sankoreSciencePerDeposit": data::SANKORE_SCIENCE_PER_DEPOSIT,
+        "sankoreDepositScienceCap": data::SANKORE_DEPOSIT_SCIENCE_CAP,
         "incaGranariesNetFood": goals::INCA_GRANARIES_NET_FOOD,
         "incaMitaProductionPercent": data::INCA_MITA_PRODUCTION_PERCENT,
         "incaMitaArmyFoodUpkeep": data::INCA_MITA_ARMY_FOOD_UPKEEP,
@@ -656,6 +659,9 @@ fn ui_rules_match_core() {
             "marketNewsTurns": legatum_core::market::NEWS_TURNS,
             "marketReserveTurns": legatum_core::market::RESERVE_TURNS,
             "perMine": resources::SUPPLY_PER_MINE,
+            "depositGoldPrices": Resource::STRATEGIC.into_iter()
+                .map(|r| (format!("{r:?}"), resources::deposit_gold_price(r)))
+                .collect::<BTreeMap<_, _>>(),
             "deposits": DepositSize::ALL.map(|s| json!({ "size": s, "holds": s.holds() })),
             "lowDepositTurns": resources::LOW_DEPOSIT_TURNS,
             "depositSiteValue": resources::site_value(DepositSize::Medium.holds()),
