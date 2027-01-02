@@ -81,6 +81,11 @@ export function closePanel() {
   if (inside) (opener?.isConnected ? opener : document.querySelector<HTMLElement>('[data-game-map]'))?.focus({ preventScroll: true });
   opener = null;
 }
+/** Whether the player has opened it beside the map since this was called. The game then doesn't go on to the next unit by itself, which would close it. */
+export function panelOpened(): () => boolean {
+  const was = useEmpirePanel.getState().beside;
+  return () => !was && useEmpirePanel.getState().beside;
+}
 let quiet = false;
 /** Runs a camera move the game makes by itself, which leaves the panel open. */
 export function quietly(move: () => void) { quiet = true; move(); quiet = false; }
