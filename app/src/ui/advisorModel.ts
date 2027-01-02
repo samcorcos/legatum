@@ -26,7 +26,7 @@ import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { refusedAmong, refusedBuild, refusedTechs, sameUnitOrder } from './advisorHeld';
-import { effectiveTipLog, introducedNow, missionWonderTip, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
+import { effectiveTipLog, IMPORTANT_TIPS, introducedNow, missionWonderTip, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
@@ -90,6 +90,8 @@ export interface AdvisorContext {
   /** The sections of the side panel while it is open. This Turn, the race, the missions and the small map's buttons are away then. */
   sections?: readonly SectionName[];
   touch: boolean;
+  /** The player asked for only important tips: no lessons and no routine steps. */
+  importantOnly?: boolean;
   /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */
   touchQueue?: boolean;
   techOpen?: boolean;
@@ -616,18 +618,35 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
   // Touch skips the welcome card and drops straight into the first live step, carrying the pan/zoom line there.
   const welcomeSeen = ctx.touch || seen.includes('welcome');
   // How to look around comes first on desktop: a player who can't move the map takes it for broken.
-  if (v.turn === 1 && !welcomeSeen) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn. Click me to ask a question.",
+  const lessons = !ctx.importantOnly;
+  if (lessons && v.turn === 1 && !welcomeSeen) return { id: 'welcome', title: 'Your advisor will guide you', why: "I'll suggest what to do each turn. Click me to ask a question.",
     detail: 'Drag the map, or use WASD or the arrow keys, to look around. Scroll to zoom.', steps: [], current: 0, acknowledge: true };
   // It names the map's controls, so it waits while Research covers them.
   // This Turn and the missions stand down while a city is open, so a card that points at them waits for it to close.
   const cityOpen = ctx.selection?.kind === 'city';
-  if (v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen && !(ctx.touch && cityOpen)) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.touch ? ctx.sections ? 'Tap Turn report.' : 'Tap This Turn, then Turn report.' : 'Press L to open the Turn report.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
+  if (lessons && v.turn > 1 && welcomeSeen && !seen.includes('report') && !ctx.techOpen && !(ctx.touch && cityOpen)) return { id: 'report', title: 'Read the Turn report', why: 'The Turn report lists battles, discoveries and failed orders.', steps: [{ instruction: ctx.touch ? ctx.sections ? 'Tap Turn report.' : 'Tap This Turn, then Turn report.' : 'Press L to open the Turn report.', key: ctx.touch ? undefined : 'L', target: null }], current: 0, acknowledge: true };
   // How to win, early, so a new player knows what VP are for.
   // It targets the Victory race on the map, so it waits while Research covers the screen.
-  if (v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen && !cityOpen) return howToWin(v);
+  if (lessons && v.turn >= 3 && !v.continued_after_victory && seen.includes('report') && !seen.includes('howToWin') && !ctx.techOpen && !cityOpen) return howToWin(v);
   const rawPlan = ctx.plan === undefined ? advisorOrders(began) : ctx.plan;
   const plan = rawPlan ? rawPlan.filter((o) => !ADVISOR_SKIP_ORDERS.has(o.type)) : rawPlan;
   const orders = validOrders(ctx), refused = refusedAmong(ctx.orders, orders);
+  // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
+  const situational = (only?: ReadonlySet<TipKind>): Suggestion | null => {
+    if (ctx.techOpen || ctx.placingBuild) return null;
+    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, ctx.dealPrice, ctx.orders, only);
+    // Clicks on a city the tip rings select its own units and aircraft first: keep the tip up until the city opens.
+    // (With one of its units in hand, the step rings that unit card's Open city link instead of the tile.)
+    const first = tip?.steps[0]?.target;
+    const ringed = first?.kind === 'tile' ? first.hex
+      : first?.kind === 'control' && first.name === 'openCity' ? v.cities.find((c) => String(c.id) === first.value)?.pos : undefined;
+    const garrisonOfTarget = !!tip && tip.current === 0 && !!ctx.selection && !!ringed
+      && v.cities.some((c) => c.owner === v.me && hexEq(c.pos, ringed))
+      && tileCycle(v, ringed).some((c) => c.kind !== 'city' && c.kind === ctx.selection!.kind && c.id === ctx.selection!.id);
+    if (tip && !skipped.includes(tip.id) && (!ctx.selection || tip.current > 0 || garrisonOfTarget)) return tip;
+    return null;
+  };
+  if (ctx.importantOnly) return situational(IMPORTANT_TIPS);
   // Match SeatBar. Error indexes refer to the original orders, including any that need fixing.
   const decisions = pendingDecisions(v, ctx.orders, ctx.errors, ctx.local);
   const urgentDecision = decisions.some((d) => d.kind !== 'city' && d.kind !== 'unit' && d.kind !== 'research');
@@ -744,19 +763,8 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
       steps: [{ instruction: `Keep your ${unitName(v, guns.unit)} back from the barbarians, or clear their camp.`, target: { kind: 'tile', hex: guns.at } }],
       current: 0, acknowledge: true };
   }
-  // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
-  if (welcomeSeen && !ctx.techOpen && !ctx.placingBuild) {
-    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, ctx.dealPrice, ctx.orders);
-    // Clicks on a city the tip rings select its own units and aircraft first: keep the tip up until the city opens.
-    // (With one of its units in hand, the step rings that unit card's Open city link instead of the tile.)
-    const first = tip?.steps[0]?.target;
-    const ringed = first?.kind === 'tile' ? first.hex
-      : first?.kind === 'control' && first.name === 'openCity' ? v.cities.find((c) => String(c.id) === first.value)?.pos : undefined;
-    const garrisonOfTarget = !!tip && tip.current === 0 && !!ctx.selection && !!ringed
-      && v.cities.some((c) => c.owner === v.me && hexEq(c.pos, ringed))
-      && tileCycle(v, ringed).some((c) => c.kind !== 'city' && c.kind === ctx.selection!.kind && c.id === ctx.selection!.id);
-    if (tip && !skipped.includes(tip.id) && (!ctx.selection || tip.current > 0 || garrisonOfTarget)) return tip;
-  }
+  const tip = welcomeSeen ? situational() : null;
+  if (tip) return tip;
   if (welcomeSeen) {
     // How to look at the 3D map waits for the turn's builds, research and promotions, but not for units: some always want orders.
     const undecided = decisions.some((d) => d.kind === 'city' || d.kind === 'research' || d.kind === 'promotion');
@@ -837,20 +845,20 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
 }
 
 // Older builds rewrite the lesson log. Keep each game's switch separate, and ignore the old browser-wide opt-out.
-const GAME_ADVISORS = 'legatum.game-advisors.v1';
-function gameAdvisors(): Map<string, boolean> {
+const GAME_ADVISORS = 'legatum.game-advisors.v1', IMPORTANT_ONLY = 'legatum.game-advisors-important.v1';
+function gameSwitches(store: string): Map<string, boolean> {
   try {
-    const saved = JSON.parse(localGet(GAME_ADVISORS) ?? '{}');
+    const saved = JSON.parse(localGet(store) ?? '{}');
     return new Map(Object.entries(saved).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'));
   } catch { return new Map(); }
 }
 
-function rememberAdvisor(key: string, enabled: boolean) {
+function rememberSwitch(store: string, key: string, on: boolean) {
   // Read before writing so that playing another game in a second tab doesn't lose its setting.
-  const games = gameAdvisors();
+  const games = gameSwitches(store);
   games.delete(key);
-  games.set(key, enabled);
-  localSet(GAME_ADVISORS, JSON.stringify(Object.fromEntries([...games].slice(-200))));
+  games.set(key, on);
+  localSet(store, JSON.stringify(Object.fromEntries([...games].slice(-200))));
 }
 
 function newGameAdvisor(): boolean {
@@ -913,6 +921,8 @@ export function addTurnItems<T>(scope: TurnScoped<T>, turn: number, items: reado
 
 interface AdvisorState extends AdvisorPreferences {
   enabled: boolean;
+  /** In this game he speaks only when something important looks missed. */
+  importantOnly: boolean;
   /** The suggestion the card shows now (null when none), so other parts of the layout can make room for it. */
   showing: string | null;
   /** True when the active advisor step rings a map tile (so a unit card does not fill a competing button). */
@@ -936,6 +946,7 @@ interface AdvisorState extends AdvisorPreferences {
   observeLocks(view: PlayerView): void;
   skip(id: string, turn: number): void;
   setEnabled(enabled: boolean): void;
+  setImportantOnly(on: boolean): void;
 }
 
 /** True when `turn` / `gameKey` belongs to a different or rewound game than the advisor store's current per-game history. */
@@ -974,12 +985,15 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
       : s.tips;
   const tipsChanged = nextTips !== s.tips;
   const gameKeyChanged = nextGameKey !== s.gameKey;
-  let enabled = s.enabled;
+  let { enabled, importantOnly } = s;
   if (gameKey !== undefined && (gameKeyChanged || s.lastObservedTurn === null)) {
     const waitingForId = s.gameKey === null && s.lastObservedTurn !== null && nextGameKey?.startsWith('online:');
-    const saved = nextGameKey ? gameAdvisors().get(nextGameKey) : undefined;
+    const saved = nextGameKey ? gameSwitches(GAME_ADVISORS).get(nextGameKey) : undefined;
     enabled = saved ?? (waitingForId ? s.enabled : newGameAdvisor());
-    if (nextGameKey && saved === undefined) rememberAdvisor(nextGameKey, enabled);
+    if (nextGameKey && saved === undefined) rememberSwitch(GAME_ADVISORS, nextGameKey, enabled);
+    const chosen = nextGameKey ? gameSwitches(IMPORTANT_ONLY).get(nextGameKey) : undefined;
+    importantOnly = chosen ?? (waitingForId ? s.importantOnly : false);
+    if (nextGameKey && importantOnly && chosen === undefined) rememberSwitch(IMPORTANT_ONLY, nextGameKey, true);
   }
   const nextDiscoveryTurn = newGame ? -1 : s.discoveryTurn;
   const nextTurnSkipped = newGame ? EMPTY_TURN_SCOPE : s.turnSkipped;
@@ -993,6 +1007,7 @@ function observeGameState(s: AdvisorState, view: PlayerView, gameKey?: string | 
     tips: nextTips,
     gameKey: nextGameKey,
     enabled,
+    importantOnly,
     discoveryTurn: nextDiscoveryTurn,
     turnSkipped: nextTurnSkipped,
     turnPractised: nextTurnPractised,
@@ -1008,6 +1023,7 @@ export const useAdvisorCardOpen = (): boolean => useAdvisor((s) => !s.quiet && s
 export const useAdvisor = create<AdvisorState>((set) => ({
   ...readAdvisorPreferences(),
   enabled: true,
+  importantOnly: false,
   showing: null,
   tileTarget: false,
   quiet: true,
@@ -1053,7 +1069,15 @@ export const useAdvisor = create<AdvisorState>((set) => ({
   observeLocks: (view) => set((s) => observeGameState(s, view)),
   resetPractice: () => set((s) => { const next = { ...s, practice: {}, turnPractised: EMPTY_TURN_SCOPE }; savePreferences(next); return next; }),
   setEnabled: (enabled) => set((s) => {
-    if (s.gameKey) rememberAdvisor(s.gameKey, enabled);
+    if (s.gameKey) rememberSwitch(GAME_ADVISORS, s.gameKey, enabled);
     return { enabled };
+  }),
+  setImportantOnly: (importantOnly) => set((s) => {
+    if (s.gameKey) rememberSwitch(IMPORTANT_ONLY, s.gameKey, importantOnly);
+    if (!importantOnly || s.seen.includes('welcome')) return { importantOnly };
+    // Chosen on the welcome itself: it is answered, and Return goes back to the turn.
+    const next = { ...s, importantOnly, seen: [...s.seen, 'welcome'] };
+    savePreferences(next);
+    return next;
   }),
 }));

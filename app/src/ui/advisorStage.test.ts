@@ -17,6 +17,13 @@ it('stands on This Turn, under the panels above it: small at rest, large to spea
     expect(speak.width).toBeGreaterThan(rest.width * 1.5);
   }
 });
+it('waits at a smaller size, in the same place, when only important tips are wanted', () => {
+  for (const screen of [laptop, desktop]) {
+    const rest = stageLayout('rest', screen).figure!, tucked = stageLayout('rest', screen, true).figure!;
+    expect(tucked.width).toBeLessThan(rest.width * 0.7);
+    expect([tucked.left + tucked.width, tucked.top + tucked.height]).toEqual([rest.left + rest.width, rest.top + rest.height]);
+  }
+});
 it('gives way when a panel reaches down to This Turn', () => {
   expect(stageLayout('rest', { ...laptop, above: [new DOMRect(672, 60, 312, 372)] }).figure).toBeNull();
 });

@@ -27960,7 +27960,6 @@
       "name": "Mathematics",
       "prerequisites": [
         "Writing",
-        "Irrigation",
         "IronWorking"
       ]
     },
@@ -28007,7 +28006,9 @@
       "cost": 28,
       "era": 0,
       "name": "Mining",
-      "prerequisites": []
+      "prerequisites": [
+        "BronzeWorking"
+      ]
     },
     "Penicillin": {
       "cost": 700,
@@ -28114,7 +28115,9 @@
       "cost": 30,
       "era": 0,
       "name": "Sailing",
-      "prerequisites": []
+      "prerequisites": [
+        "Irrigation"
+      ]
     },
     "ScientificMethod": {
       "cost": 220,

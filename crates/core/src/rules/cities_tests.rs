@@ -2147,7 +2147,7 @@ fn set_research() {
             }
         )
         .is_ok(),
-        "no prerequisites inside the era"
+        "Currency has no prerequisites"
     );
     apply_city_orders(
         &mut s,
@@ -3397,7 +3397,7 @@ fn research_queue_validates_order_and_rejects_known_duplicate_and_out_of_era_tec
         assert_eq!(s, before, "invalid plans are atomic");
         assert!(matches!(events.as_slice(), [Event::OrderFailed { .. }]));
     }
-    // Any order within the current era is fine: there are no prerequisites inside an era.
+    // These four have no prerequisites, so any order is fine.
     let valid = queue(vec![Currency, BronzeWorking, Writing, Irrigation]);
     assert!(validate_city_order(&s, P0, &valid).is_ok());
     apply_city_orders(&mut s, P0, &[valid], &mut Vec::new());

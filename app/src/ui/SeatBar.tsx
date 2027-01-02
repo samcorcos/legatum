@@ -177,7 +177,7 @@ export function SeatBar({ railList = false, onDone, race }: { railList?: boolean
   const fightsFirst = useStoryWaits();
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0) && !fightsFirst;
   // The hook runs on every render; the layout flags only gate its result (a flag gating the call crashed, #1926).
-  const welcomeUnseen = useAdvisor((s) => s.enabled && !s.seen.includes('welcome'));
+  const welcomeUnseen = useAdvisor((s) => s.enabled && !s.importantOnly && !s.seen.includes('welcome'));
   const advisorWelcome = !touch && welcomeUnseen && views?.[seat]?.turn === 1;
   const returnOwned = alarmUp || advisorWelcome || (!!moment && moment.tier !== 'minor' && !momentDeferred);
   const report = useGame((s) => s.report);

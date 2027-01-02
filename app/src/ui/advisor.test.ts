@@ -7,6 +7,7 @@ import * as cityFire from '../cityFire';
 import { beginWonder, FixtureClient, viewFromFixture } from '../test/fixtureEngine';
 import { nextStep, pendingDecisions } from '../turnFlow';
 import { siegeFixture } from '../test/siegeFixture';
+import { researchFixture } from '../test/researchFixture';
 import { improvementCity } from '../test/improvementsFixture';
 import { advisor_orders } from '../wasm-pkg/legatum.js';
 import { hexEq, neighbors, tileIndex } from '../hex';
@@ -958,7 +959,8 @@ describe('one decision at a time', () => {
       .toBe('With Sailing and Banking, cross the Ocean to the east. Found a city there and it manages its own Production.');
     expect(advisorWhy({ type: 'SetResearch', tech: 'Sailing' }, view)).toBe('Sailing lets your land units cross Coast tiles.');
     expect(advisorWhy({ type: 'SetResearchQueue', techs: ['Sailing'] }, view)).toBe('Sailing lets your land units cross Coast tiles.');
-    expect(advisorSuggestion({ ...ctx([], null, [{ type: 'SetResearch', tech: 'Sailing' }]), techOpen: true }, ['welcome'], [])?.why)
+    const irrigated = viewFromFixture(researchFixture('India'), 0);
+    expect(advisorSuggestion({ ...ctx([], null, [{ type: 'SetResearch', tech: 'Sailing' }]), view: irrigated, techOpen: true }, ['welcome'], [])?.why)
       .toBe('Sailing lets your land units cross Coast tiles.');
   });
 
@@ -1880,6 +1882,39 @@ describe('turn-scoped advisor state & new-game resets', () => {
       observe(null);
       useAdvisor.getState().setEnabled(false);
       expect(observe('campaign:c')).toBe(true);
+    } finally {
+      useAdvisor.setState(initial);
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('remembers “Only important tips” for one game, and waits for an online game’s id', async () => {
+    const { view } = await opening();
+    const store = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) });
+    const initial = useAdvisor.getState();
+    try {
+      const reload = () => useAdvisor.setState({ ...readAdvisorPreferences(), enabled: true, importantOnly: false, lastObservedTurn: null });
+      const observe = (key: string | null) => {
+        useAdvisor.getState().observeGame({ ...view, turn: 1 }, key);
+        return useAdvisor.getState().importantOnly;
+      };
+      reload();
+      expect(observe('campaign:a')).toBe(false);
+      useAdvisor.getState().setImportantOnly(true);
+      expect(observe('campaign:b')).toBe(false);
+      expect(observe('campaign:a')).toBe(true);
+      reload();
+      expect(observe('campaign:a')).toBe(true);
+      useAdvisor.getState().setImportantOnly(false);
+      reload();
+      expect(observe('campaign:a')).toBe(false);
+      observe(null);
+      useAdvisor.getState().setImportantOnly(true);
+      expect(observe('online:room')).toBe(true);
+      observe('campaign:a');
+      expect(observe('online:room')).toBe(true);
+      expect(useAdvisor.getState().enabled).toBe(true);
     } finally {
       useAdvisor.setState(initial);
       vi.unstubAllGlobals();

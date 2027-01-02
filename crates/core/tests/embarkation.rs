@@ -1,5 +1,5 @@
 //! Coast-only unit embarkation v1 (#967):
-//! - Unlocked by Ancient `Currency` (active starting the turn after research completes).
+//! - Unlocked by Ancient `Sailing` (active starting the turn after research completes).
 //! - Coast costs 1 move (no road bonus); Deep Ocean stays impassable.
 //! - Land tie-break wins on equal-cost routes; Coast wins when strictly shorter.
 //! - Existing `passage_allowed` border rules govern foreign-owned Coast.
@@ -52,7 +52,7 @@ fn two_player_map(width: i32, height: i32, fill: Terrain) -> GameState {
 }
 
 #[test]
-fn real_seed_1_one_hex_coastal_bypass_and_currency_timing() {
+fn real_seed_1_one_hex_coastal_bypass_and_sailing_timing() {
     // Design Review fixture: standard 48x32 map at seed 1, Germany & India in the two human seats,
     // neutral two-edge bypass from Grassland at axial (13, 24) through Coast at (12, 25) to Desert
     // at (12, 26), whereas the shortest passable land route takes four edges.
@@ -70,7 +70,7 @@ fn real_seed_1_one_hex_coastal_bypass_and_currency_timing() {
     reveal_all(&mut s);
     let u = spawn_unit(&mut s, P0, UnitKind::Spearman, start);
 
-    // 1. Before Currency: Coast is impassable, validation refuses Coast, land route is 4 steps.
+    // 1. Before Sailing: Coast is impassable, validation refuses Coast, land route is 4 steps.
     let v_before = player_view(&s, P0);
     assert!(!s.can_embark_coast(P0));
     assert!(!v_before.can_embark_coast(P0));
@@ -81,24 +81,25 @@ fn real_seed_1_one_hex_coastal_bypass_and_currency_timing() {
     assert_eq!(land_path.len(), 4);
     assert!(!land_path.contains(&coast));
 
-    // 2. Research Currency: completes at end of turn, AFTER movement -> still not active during that turn.
+    // 2. Research Sailing: completes at end of turn, AFTER movement -> still not active during that turn.
+    s.player_mut(P0).techs.insert(TechId::Irrigation);
     s.player_mut(P0).researching = Some(TechId::Sailing);
     s.player_mut(P0).science_stored =
         eras::tech_def(s.setup.rule_experiments, TechId::Sailing).cost - 1;
     assert!(
         !validate_orders(&s, P0, &[Order::MoveUnit { unit: u, to: coast }]).is_empty(),
-        "Currency not yet complete before turn resolution"
+        "Sailing not yet complete before turn resolution"
     );
     let mut orders = BTreeMap::new();
     orders.insert(P0, vec![Order::SkipUnit { unit: u }]);
     let (mut s, _) = resolve_turn(&s, &orders);
     assert!(
         s.player(P0).techs.contains(&TechId::Sailing),
-        "Currency completed during turn resolution"
+        "Sailing completed during turn resolution"
     );
     reveal_all(&mut s);
 
-    // 3. Next turn: Currency is known -> Coast bypass is valid, view & core agree on 2-edge route!
+    // 3. Next turn: Sailing is known -> Coast bypass is valid, view & core agree on 2-edge route!
     let v_after = player_view(&s, P0);
     assert!(s.can_embark_coast(P0));
     assert!(v_after.can_embark_coast(P0));
@@ -115,7 +116,7 @@ fn real_seed_1_one_hex_coastal_bypass_and_currency_timing() {
     let (s, _) = resolve_turn(&s, &orders);
     assert_eq!(s.units[&u].pos, dest);
 
-    // 4. Deep Ocean remains impassable even with Currency.
+    // 4. Deep Ocean remains impassable even with Sailing.
     if let Some(ocean) = s
         .map
         .hexes()
@@ -382,7 +383,7 @@ fn embarkation_respects_closed_foreign_coast_borders_at_peace() {
             .is_none()
     );
 
-    // Neutral Coast (unowned) is open to all with Currency.
+    // Neutral Coast (unowned) is open to all with Sailing.
     s.map.get_mut(foreign_coast).unwrap().owner = None;
     let v_neutral = player_view(&s, P0);
     assert!(

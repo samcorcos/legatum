@@ -48,7 +48,8 @@ export function readScreen(): Screen | null {
     foot: boxes(panel ? '.game .d-console' : '.game .d-console, .game .empire-switch')[0]?.top ?? innerHeight, above: boxes(ABOVE), open: Math.max(0, ...boxes('.game .left-dock > *').map((r) => r.right)), map: panel ? 0 : Math.max(0, ...boxes('.game .minimap').map((r) => r.right)) };
 }
 
-export function stageLayout(stage: Stage, s: Screen): StageLayout {
+/** `tucked`: smaller still while he waits, once the player asked for only important tips. */
+export function stageLayout(stage: Stage, s: Screen, tucked = false): StageLayout {
   // From the laptop's 600 px window to a tall one.
   const k = Math.min(1, Math.max(0, (s.height - 600) / 300)), grow = (from: number, to: number) => Math.round(from + (to - from) * k);
   const bottom = s.foot === s.height ? s.height - 12 : s.foot - 8;
@@ -70,7 +71,7 @@ export function stageLayout(stage: Stage, s: Screen): StageLayout {
     const height = Math.min(wanted, room);
     return left < 0 || height < least ? null : { left, top: s.dock.top - height, width, height };
   };
-  const small = grow(116, 140), large = grow(206, 300), tall = grow(222, 440);
+  const small = tucked ? grow(74, 88) : grow(116, 140), large = grow(206, 300), tall = grow(222, 440);
   const figure = stage === 'talk' ? stand(Math.min(s.dock.left - 22, s.width - MARGIN - large), large, tall, 150) ?? stand(s.dock.left - 22, small, small, small)
     : stage === 'speak' ? stand(s.dock.right - large, large, tall, 150)
     : stand(s.dock.right - small, small, small, small);
@@ -86,18 +87,18 @@ export function stageLayout(stage: Stage, s: Screen): StageLayout {
 
 const same = (a: StageLayout | null, b: StageLayout | null) => JSON.stringify(a) === JSON.stringify(b);
 /** Follows the panels: they open, close and grow without telling anyone. */
-export function useStage(stage: Stage): StageLayout | null {
+export function useStage(stage: Stage, tucked = false): StageLayout | null {
   const [layout, setLayout] = useState<StageLayout | null>(null);
   useEffect(() => {
     const place = () => {
       const screen = readScreen();
-      const next = screen && stageLayout(stage, screen);
+      const next = screen && stageLayout(stage, screen, tucked);
       // A pinned card follows the bubble. Only the figure can yield to it, or the two panels could chase each other.
       if (screen && next?.figure && (stage === 'speak' || stage === 'rest')) {
         const cards = pinnedCards();
         if (cards.length && (stage === 'rest' || cardCovers(cards, next.figure))) {
           screen.above.push(...cards);
-          next.figure = stageLayout('rest', screen).figure;
+          next.figure = stageLayout('rest', screen, tucked).figure;
         }
       }
       setLayout((was) => same(was, next) ? was : next);
@@ -106,7 +107,7 @@ export function useStage(stage: Stage): StageLayout | null {
     const timer = window.setInterval(place, 150);
     addEventListener('resize', place);
     return () => { clearInterval(timer); removeEventListener('resize', place); };
-  }, [stage]);
+  }, [stage, tucked]);
   return layout;
 }
 
