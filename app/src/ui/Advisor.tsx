@@ -748,6 +748,8 @@ export function Advisor() {
   const arrived = useRef<{ key: string; at: number; done?: boolean } | null>(null);
   // Out of sight while it would cover the card of a tile the player tapped (#5261). It keeps its place for when that card closes.
   const [aside, setAside] = useState(false);
+  // The step that says only what to do next, because on a touch screen the whole card would cover what it is about or a panel.
+  const [briefStep, setBriefStep] = useState<string | null>(null), brief = briefStep === stepKey;
   const [placement, setPlacement] = useState<AdvisorPlacement>(() => initialPlacement(placementMode));
   // Measure the full card once per layout. Measuring the strip as a new candidate would
   // immediately make the collision disappear and alternate between the two layouts.
@@ -929,8 +931,8 @@ export function Advisor() {
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
         const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .game .empire-panel:not([aria-hidden="true"]), .d-rail, .minimap, .game .empire-switch, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-        // The Victory race, the two map buttons and the Empire view's panel stay in view at every width; the other panels only have to in a narrow window.
-        const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon, .game .empire-switch, .game .empire-panel:not([aria-hidden="true"])')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        // The Victory race, the two map buttons and the Empire view's panel stay in view at every width; the other panels only have to in a narrow window, or once the card is cut down to fit beside them.
+        const kept = innerWidth <= 960 || brief ? panels : [...document.querySelectorAll('.game .leader-ribbon, .game .empire-switch, .game .empire-panel:not([aria-hidden="true"])')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         const coversPanel = cardCovers(kept, fallback);
         let relaxedCities = false;
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
@@ -1056,6 +1058,8 @@ export function Advisor() {
         }
         if (nextLeft === null && slot < centre) nextLeft = slot + box.width / 2;
         const full = new DOMRect((nextLeft ?? innerWidth / 2) - box.width / 2, next ?? home, box.width, box.height);
+        // The first step has already said why (#5346).
+        if (touch && suggestion.current > 0 && !panning && cardCovers([...every.filter(isMust), ...panels], full)) setBriefStep(stepKey);
         const screen = readScreen(), man = screen && stageLayout('rest', screen).figure;
         const over = !!man && cardCovers([new DOMRect(man.left, man.top, man.width, man.height)], full);
         // The bubble gives up a city's banner where the card does. Never the minimap: the map's buttons stand on it (#4780).
@@ -1087,7 +1091,7 @@ export function Advisor() {
     };
     measure();
     return () => cancelAnimationFrame(frame);
-  }, [placementMode, stepKey, modal, selection, view, foot, stepTargetKey, touch]);
+  }, [placementMode, stepKey, modal, selection, view, foot, stepTargetKey, touch, brief]);
   // Below, `placement` may still be the last card's: it speaks only for a card on the screen.
   const beside = placementMode === 'desktop' && !compact && placement.kind === 'desktop' ? placement.beside : undefined;
   const over = carded && placementMode === 'desktop' && !compact && placement.kind === 'desktop' && placement.over;
@@ -1120,7 +1124,7 @@ export function Advisor() {
     {/* Inside a dialog, only ring a control in that dialog: anything behind it can't be clicked. */}
     <AdvisorRing target={pointing || modal && !(step?.target?.kind === 'control' && modal.contains(resolvedStepTarget)) ? null : step?.target ?? null} still={!animationsOn} placed={inPlacement && step?.target?.kind === 'tile'} onTargetKind={setLiveAnchorKind}
       onDockOverflow={compact && step?.target?.kind === 'control' ? showFullCard : undefined} />
-    <aside ref={card} className={`advisor-card${animationsOn ? '' : ' still'}${settling ? ' settling' : ''}${aside ? ' aside' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}${beside && placement.kind === 'desktop' && placement.bare ? ' bare' : ''}`}
+    <aside ref={card} className={`advisor-card${animationsOn ? '' : ' still'}${settling ? ' settling' : ''}${aside ? ' aside' : ''}${brief ? ' brief' : ''}${welcome ? ' welcome' : ''}${modal ? ' in-dialog' : ''}${compact ? ' in-placement dock-foot' : inPlacement ? ' in-placement' : ''}${beside ? ' beside' : ''}${beside && placement.kind === 'desktop' && placement.slim ? ' slim' : ''}${beside && placement.kind === 'desktop' && placement.bare ? ' bare' : ''}`}
       style={cardStyle}
       data-overlay-slot="story-hint" data-testid="advisor" data-advisor-id={suggestion.id} data-advisor-control={step?.target?.kind === 'control' ? step.target.name : undefined} aria-label="Advisor" onKeyDown={(e) => e.stopPropagation()}>
       {person}

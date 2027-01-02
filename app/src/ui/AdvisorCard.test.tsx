@@ -804,6 +804,24 @@ it('says which tile he asks for, and moves on to the next step once it is select
   expect(useAdvisor.getState().tileTarget).not.toEqual(scout.pos);
 });
 
+it.each([true, false])('from the second step, a card over a panel keeps only the step on a touch screen (touch: %s)', async (touch) => {
+  vi.stubGlobal('matchMedia', () => ({ matches: touch, addEventListener: () => {}, removeEventListener: () => {} }));
+  const scout = view.units.find((u) => u.owner === view.me && u.kind === 'Scout')!;
+  view.units = view.units.filter((u) => u.owner !== view.me || u === scout);
+  view.cities = [];
+  useAdvisor.setState({ seen: ['welcome', 'report', 'howToWin'] });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+    return this.classList.contains('advisor-card') ? new DOMRect(innerWidth / 2 - 170, 76, 340, 280) : this.classList.contains('unit-panel') ? new DOMRect(0, 60, innerWidth, 300) : new DOMRect();
+  });
+  render(<div className="game"><div className="unit-panel" /><Advisor /></div>);
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 400))), brief = () => screen.getByTestId('advisor').classList.contains('brief');
+  await settle();
+  expect(brief()).toBe(false);
+  act(() => useGame.setState({ selection: { kind: 'unit', id: scout.id } }));
+  await settle();
+  expect(brief()).toBe(touch);
+});
+
 it.each([
   ['keeps the card off the tile an open site card describes', 40, false],
   ['keeps the card off the selected tile when it cannot also clear the described one', 2000, true],
