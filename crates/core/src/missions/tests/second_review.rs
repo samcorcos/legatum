@@ -14,6 +14,7 @@ fn with(f: Faction, deed: impl Fn(&Deed) -> bool) -> Slot {
 
 fn pursue(x: Slot, city: Option<CityId>) -> Order {
     Order::PursueMission {
+        target: None,
         chapter: x.chapter,
         route: x.route,
         city,
@@ -106,8 +107,9 @@ fn a_lost_capital_closes_no_pair() {
                     .filter(|x| always_open(x.mission(f)))
                     .collect();
                 let open = plain.iter().any(|x| {
-                    s.cities_of(P0)
-                        .any(|c| check_order(&s, &s, P0, chapter, x.route, Some(c.id)).is_ok())
+                    s.cities_of(P0).any(|c| {
+                        check_order(&s, &s, P0, chapter, x.route, Some(c.id), None).is_ok()
+                    })
                 });
                 assert!(
                     plain.is_empty() || open,
@@ -369,12 +371,13 @@ fn digest() -> u64 {
 }
 
 /// The trees of each edition, oldest first. Add a line for a new edition; never change an old one.
-const EDITIONS: [u64; 5] = [
+const EDITIONS: [u64; 6] = [
     0x23e5_43c9_9dd3_d58c,
     0xfd5e_b12c_875a_9741,
     0xdf07_9ded_1c7c_ec58,
     0x708a_b4d5_c800_3574,
     0x4372_e801_0ed2_545d,
+    0x4376_3128_93fd_977c,
 ];
 
 #[test]

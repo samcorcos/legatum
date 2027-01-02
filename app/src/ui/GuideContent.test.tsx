@@ -37,7 +37,10 @@ it('explains Peace, Alliance and War with Gold costs from the core snapshot', ()
   expect(turns).toContain(`A betrayed team won’t ally with the betrayer for ${terms.betrayalTurns} turns`);
   expect(turns).toContain('While the record lasts, other AI empires ask more for an Alliance and won’t lend the betrayer Gold. They ignore it if they haven’t met the betrayed empire, are at War with it, or it is close to winning or the coalition’s target. They also overlook it when the betrayer is helping to stop a leader.');
   expect(turns).toContain(`starts a ${RULES.treaty.guaranteeTurns}-turn truce`);
-  expect(turns).toContain('Quick deals</b> in Diplomacy shows available prices for Open Borders, Peace and an Alliance');
+  expect(plainTurns).toContain('Diplomacy lists the empires you have met, and says what each would agree to now.');
+  expect(plainTurns).toContain('To buy or sell goods, open Trade and choose a material or Food.');
+  // The windows the sections replaced, and the close view, which is called Tactical.
+  for (const section of GUIDE_SECTIONS) expect(renderToStaticMarkup(<GuideContent section={section.id} />), section.id).not.toMatch(/Quick deals|Cities overview|Cities screen|Relations tab|Lump Gold/);
   expect(cities).toContain('After you have researched every technology');
   expect(start + turns).not.toMatch(/Every other team is at war|no diplomacy|Pact|trust|exit notice/);
 });

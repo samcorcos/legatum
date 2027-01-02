@@ -3,6 +3,7 @@ import type { useGame } from '../src/store';
 import type { PlayerView } from '../src/types';
 import { openSaveFile } from './autosave';
 import { test, expect } from './fixtures';
+import { panel } from './sections';
 
 // Trade that doesn't arrive (#3695; user, 2026-12-28): "there needs to be a separate and obvious affordance for it".
 // The core's fields are set on a late save's view, so the marker is seen among a real game's chips and cards.
@@ -38,7 +39,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop
   await expect(page.getByTestId('trade-alerts')).toBeInViewport({ ratio: 1 });
   await shot(page, `desktop-${width}`);
   await page.getByRole('button', { name: 'See the deal' }).click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyOpen)).toBe(true);
+  await expect(panel(page).getByRole('region', { name: /^Between you and / })).toContainText('is blocked');
 });
 
 for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop frame ${width}x${height}: a chip in the console says so`, async ({ page }) => {
@@ -51,5 +52,5 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) test(`desktop
   await expect(chip).toBeInViewport({ ratio: 1 });
   await shot(page, `desk-${width}`);
   await chip.click();
-  await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().diplomacyOpen)).toBe(true);
+  await expect(panel(page).getByRole('region', { name: /^Between you and / })).toContainText('is blocked');
 });

@@ -644,6 +644,7 @@ fn mission(w: &mut World, resource: Option<Term>) {
     let city = w.s.cities_of(A).next().unwrap().clone();
     let held = w.b.iter().copied().filter(|c| w.s.cities[c].owner == A);
     let record = MissionRecord {
+        fires: Default::default(),
         city: city.id,
         city_name: city.name.clone(),
         started: 50,

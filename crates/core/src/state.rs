@@ -977,6 +977,9 @@ pub struct CityMemory {
     /// Public observation of the Workshop line, used to reconstruct a city under fog.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub has_workshop: bool,
+    /// A Forge or upgrade at the last observation, including a Ruhr Foundry.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub has_forge: bool,
     /// Public observation of an Air Defence (`BuildingKind::AirDefence`): an attacker's forecast
     /// shows it, as it shows Walls.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -1018,6 +1021,7 @@ impl From<&City> for CityMemory {
             walls_damage: city.walls_damage,
             citadel: city.wall_tier() >= 2,
             star_fort: city.wall_tier() >= 3,
+            has_forge: crate::data::has_building(&city.buildings, BuildingKind::Forge),
             has_workshop: city
                 .buildings
                 .iter()
@@ -1051,6 +1055,7 @@ impl CityMemory {
                 citadel: false,
                 star_fort: false,
                 has_workshop: false,
+                has_forge: false,
                 has_air_defence: false,
                 walls_breached_by: None,
                 constantinople_walls: false,
@@ -1086,6 +1091,7 @@ impl CityMemory {
             citadel,
             star_fort,
             has_workshop,
+            has_forge,
             has_air_defence,
             walls_breached_by,
             constantinople_walls,
@@ -1105,6 +1111,7 @@ impl CityMemory {
         *walls_damage = city.walls_damage;
         *citadel = wall_tier >= 2;
         *star_fort = wall_tier >= 3;
+        *has_forge = crate::data::has_building(&city.buildings, BuildingKind::Forge);
         *has_workshop = city
             .buildings
             .iter()
@@ -1132,6 +1139,7 @@ impl CityMemory {
             citadel: false,
             star_fort: false,
             has_workshop: false,
+            has_forge: false,
             has_air_defence: false,
             walls_breached_by: None,
             constantinople_walls: false,

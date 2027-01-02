@@ -43,6 +43,7 @@ pub fn score(state: &mut GameState, p: PlayerId, n: u32) {
     assert_eq!(open.len(), n as usize, "too few early missions for {n} VP");
     for slot in open {
         let record = super::MissionRecord {
+            fires: Default::default(),
             city,
             city_name: city_name.clone(),
             started: 1,

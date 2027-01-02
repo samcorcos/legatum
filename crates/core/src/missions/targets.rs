@@ -219,6 +219,11 @@ fn near(state: &GameState, p: PlayerId, c: &City, test: fn(Terrain) -> bool) -> 
 /// Whether `c` is of the kind `aim` asks for. `largest` is the rival with the most cities near by.
 fn fits(state: &GameState, p: PlayerId, c: &City, aim: Aim, largest: Option<PlayerId>) -> bool {
     match aim {
+        Aim::Forge => state
+            .map
+            .index(c.pos)
+            .and_then(|i| state.player(p).tile_memory.get(i)?.as_ref()?.city.as_ref())
+            .is_some_and(|memory| memory.id == c.id && memory.has_forge),
         Aim::Nearest => true,
         Aim::Port => near(state, p, c, |t| {
             matches!(t, Terrain::Coast | Terrain::Ocean)
@@ -271,6 +276,9 @@ fn find(
     if out.len() >= n {
         return Ok(out);
     }
+    if aim == Aim::Forge {
+        return Err("Find a rival city with a Forge that your army can reach".into());
+    }
     let known: Vec<&City> = (state.cities.values())
         .filter(|c| rival_city(state, p, c, aim))
         .collect();
@@ -322,6 +330,7 @@ pub fn choose(reach: &Reach, aim: Aim, terms: Terms, n: usize, not: &[CityId]) -
     let (state, p) = (reach.state, reach.p);
     let known: Vec<(&City, (u32, u32))> = (state.cities.values())
         .filter(|c| nameable(state, p, c, aim))
+        .filter(|c| aim != Aim::Forge || fits(state, p, c, aim, None))
         .filter(|c| terms != Terms::Return || returnable(state, c))
         .filter_map(|c| Some((c, distance(reach, c)?)))
         .collect();
@@ -750,7 +759,7 @@ pub(super) fn views(
             name: t.name.clone(),
             owner: t.owner,
             own: t.own,
-            stand_in: aim != Aim::Largest
+            stand_in: !matches!(aim, Aim::Largest | Aim::Forge)
                 && ours
                 && state
                     .cities

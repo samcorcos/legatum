@@ -26,7 +26,7 @@ import { HOLD_TURNS } from '../victoryHold';
 import { techCardUnlocks, todayText } from './techCardUnlocks';
 import { YIELD_LABEL, type YieldKey } from './yieldKeys';
 import { refusedAmong, refusedBuild, refusedTechs, sameUnitOrder } from './advisorHeld';
-import { effectiveTipLog, missionWonderTip, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
+import { effectiveTipLog, introducedNow, missionWonderTip, peaceUnderWay, strategyTip, supportSuggestion, tipKind, type TipLog } from './advisorTips';
 import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { heldProgress, siteOption } from './productionChoices';
@@ -87,9 +87,7 @@ export interface AdvisorContext {
   openChip?: string | null;
   /** The 3D map is on screen: in its normal view, or leaned or turned by the player. */
   tableView?: 'normal' | 'moved';
-  /** Diplomacy and Trade open as sections of the side panel, in place of the old windows. */
-  panel?: boolean;
-  /** The sections of that panel while it is open. This Turn, the race, the missions and the small map's buttons are away then. */
+  /** The sections of the side panel while it is open. This Turn, the race, the missions and the small map's buttons are away then. */
   sections?: readonly SectionName[];
   touch: boolean;
   /** A touch screen is present beside a mouse or trackpad, so the city panel's + Queue buttons show too. */
@@ -594,13 +592,16 @@ export function eraEntryFromReport(report: Pick<TurnReport, 'turn' | 'events' | 
 /** The section of the side panel that has what a step points at. */
 const SECTION_OF: Partial<Record<string, SectionName>> = { race: 'Overview', coalition: 'Overview', missions: 'Overview', missionTree: 'Overview', mission: 'Overview', diplomacy: 'Diplomacy', rivalRow: 'Diplomacy', panelTrade: 'Trade', panelNews: 'Trade' };
 
+/** Advice that can't wait: a decision that comes before the units and the cities, a city to support, and a War declared on you. */
+const urgentAdvice = (s: Suggestion): boolean => /^(answer:|peacePayment$|tip:support:|tip:war:declared)/.test(s.id);
+
 /** What to suggest now. Before the Medieval Age the panel has two sections: what needs another one waits until the panel closes, and the next suggestion has its place. */
 export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], skipped: readonly string[], practice: Practice = {}, tips: TipLog = {}, locks: LockLog = {}): Suggestion | null {
-  const waiting: string[] = [];
+  const waiting: string[] = [], quiet = introducedNow(tips, ctx.view.turn);
   for (;;) {
     const s = suggest(ctx, [...seen, ...waiting], [...skipped, ...waiting], practice, tips, locks), target = s?.steps[s.current]?.target;
     const needs = target?.kind === 'control' ? SECTION_OF[target.name] : undefined;
-    if (!s || !needs || !ctx.sections || ctx.sections.includes(needs)) return s;
+    if (!s || (quiet ? urgentAdvice(s) : !needs || !ctx.sections || ctx.sections.includes(needs))) return s;
     if (waiting.includes(s.id)) return null;
     waiting.push(s.id);
   }
@@ -702,6 +703,11 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
         ? { instruction: `${ctx.touch ? 'Tap' : 'Click'} Close to leave Research.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }
         : { instruction: `${ctx.touch ? 'Tap' : 'Click'} ${ctx.turnLabel ?? d.label}.`, target: control('turn') }] };
   }
+  // Everything after this is everyday advice, but for a War declared on you.
+  if (introducedNow(tips, v.turn)) {
+    const war = ctx.techOpen || ctx.placingBuild || ctx.selection ? null : strategyTip(v, tips, ctx.touch, null, orders, null, locks, ctx.events ?? [], plan, ctx.dealPrice, ctx.orders);
+    return war && urgentAdvice(war) && !skipped.includes(war.id) ? war : null;
+  }
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null && !peaceUnderWay(v, orders, u.occupation_lock));
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
     const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
@@ -713,8 +719,8 @@ function suggest(ctx: AdvisorContext, seen: readonly string[], skipped: readonly
     const canRaze = held?.detail?.captured && !held.original_capital && !held.detail.raze_blocker;
     const enemy = v.players.find((p) => p.id === garrison.occupation_lock)?.team ?? -1;
     return { id: 'garrisonLock', garrisonAt: garrison.pos, title: `Your ${unitName(v, garrison)} is garrisoning ${city}`,
-      why: `You occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you${capital ? ` or ${capital} falls` : ''}. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`,
-      steps: [{ instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy', String(enemy)) }],
+      why: `You occupy ${city}, but it isn’t yours until Peace with ${people} gives it to you${capital ? ` or ${capital} falls` : ''}. Until then your garrison can’t leave or shoot. If it dies, replace it by the end of movement or the city returns to ${people}.${held?.raze_progress ? ` Finish razing it to add ${held.raze_progress[1]} population to Avenge the envoys. Peace ends the fire.` : canRaze ? ` Or select ${city} and raze it: your army is free once the city is destroyed.` : ''}`,
+      steps: [held?.raze_progress && canRaze ? { instruction: held.razing ? `Keep a garrison in ${city} until it is gone.` : `Select ${city} and choose Raze.`, target: tile(held.pos) } : { instruction: canImpose(v, enemy) ? `Impose Peace on ${people} in Diplomacy and choose whether to keep ${city}.` : `Offer Peace to ${people} in Diplomacy and choose who keeps ${city}.`, target: control('diplomacy', String(enemy)) }],
       current: 0, acknowledge: true };
   }
   // Weariness is a cost no other rule explains, so say it once, when it first costs a noticeable amount.

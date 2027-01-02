@@ -75,6 +75,7 @@
 .ep-count { display: inline-grid; place-items: center; min-width: 14px; height: 14px; margin-top: -2px; padding: 0 3px; box-sizing: border-box; border-radius: 7px; background: var(--accent); color: var(--tip-bg); font: 700 10.5px/1 var(--sans); font-variant-numeric: lining-nums; }
 /* Cities: one table, its head kept in sight. */
 .ec-count { display: flex; align-items: baseline; justify-content: space-between; margin: 0; color: var(--ink-2); }
+.ec-count .link { min-height: 24px; padding-block: 3px; margin-block: -3px; }
 .ec-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums lining-nums; }
 .ec-table thead th { position: sticky; top: -8px; z-index: 1; padding: 0; background: var(--tip-bg); border-bottom: 1px solid var(--ink); text-align: right; }
 .ec-table thead button { white-space: nowrap; display: inline-flex; align-items: center; justify-content: flex-end; gap: 3px; width: 100%; min-height: 28px; padding: 0 0 0 4px; border: 0; background: none; color: var(--ink-2); font: 500 12px var(--sans); cursor: pointer; }
@@ -182,7 +183,9 @@
 :is(.ea-up, .ea-rest, .ea-waiting) .btn { flex: none; min-height: 24px; padding: 2px 8px; font: 600 12px var(--sans); letter-spacing: 0; text-transform: none; }
 :is(.ea-up, .ea-rest, .ea-waiting) .ui-mark { color: var(--good); }
 .ea-up.refused .ui-mark { color: var(--bad); }
+.toast.pick-empire { border-left-color: var(--ink-2); }
 .ea-price { display: block; white-space: normal; }
+.ea-up.done .ea-price { display: inline-block; }
 .ea-material { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .ea-unit .ec-name > div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding-left: 20px; }
 .ea-unit .ec-name > div > button:first-child { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: 500 12.5px var(--sans); text-align: left; white-space: normal; cursor: pointer; }
@@ -258,13 +261,19 @@
   .ep-needs .spare button > span { height: 18px; line-height: 18px; gap: 0 4px; overflow: hidden; }
   .ep-needs .spare b { margin-right: 4px; }
   .ep-needs .spare small { display: contents; white-space: nowrap; }
-  .ep-materials tbody:has(> :nth-child(7)) :is(td, th) { height: 19px; }
+  .ep-materials tbody:has(> :nth-child(7)) :is(td, th) { height: 18px; line-height: 17px; }
   .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-parts { display: none; }
+  @media (pointer: fine) { .ep-body:has(.ep-materials tbody > :nth-child(7)) .ep-needs li button { min-height: 24px; padding-block: 0; } }
+  .empire-panel .ep-body:has(.ep-materials tbody > :nth-child(7)) .ms-side > .ms-side-row { padding-block: 2px; }
   .ep-race .leader-ribbon { top: -5px; margin-top: -5px; margin-bottom: 5px; padding-block: 2px; }
-  /* Only what a mission needs from you; the ledger has the rest. */
-  .ep-body .ms-side:not(:has(.ms-side-row.wonder, .ms-side-ready, .goal-chip, .ms-side-refused)) { display: none; }
-  .ep-body .ms-side > :is(header, .ms-side-row:not(.wonder)) { display: none; }
-  .ep-body .ms-side > :is(.ms-side-ready, .ms-side-row) { margin: 0; padding: 3px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
+  /* One line for each mission under way; the ledger has the rest. A refused order keeps its name, reason and Cancel. */
+  .ep-body .ms-side:not(:has(.ms-side-row, .ms-side-ready, .goal-chip)), .ep-body .ms-side > header, .ep-body .ms-side .ms-pips { display: none; }
+  .empire-panel .ep-body .ms-side > .ms-side-row { display: flex; flex-wrap: nowrap; align-items: baseline; gap: 8px; }
+  @media (pointer: coarse) { .empire-panel .ep-body .ms-side > .ms-side-row { align-items: center; } }
+  .ep-body .ms-side > .ms-side-row > .ms-side-name { display: contents; }
+  .ep-body .ms-side > .ms-side-row > .ms-side-name i { order: 1; }
+  .empire-panel .ep-body .ms-side > .ms-side-row > small { flex: 1; min-width: 0; text-align: left; }
+  .empire-panel .ep-body .ms-side > :is(.ms-side-ready, .ms-side-row) { margin: 0; padding: 3px 0; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; }
 }
 /* The introduction stands over the small map in a small window: no part of it looks out from under him. */
 body:has(.command-bar.over-map) .minimap { visibility: hidden; }

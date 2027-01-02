@@ -73,10 +73,10 @@ for (const size of SIZES) test.describe(`train 1101d ${size.name}`, () => {
       await park(page, size);
       await shot(page, size, 'd06-city-improvement-iron-mine');
     }
-    // Compare cities opens the overview.
+    // Compare cities opens the Cities section.
     await panel.evaluate((el) => { el.scrollTop = 0; });
     await panel.getByRole('button', { name: /Compare cities/ }).click();
-    await expect(page.getByTestId('cities-overview')).toBeVisible();
+    await expect(page.getByTestId('empire-city').first()).toBeVisible();
     await park(page, size);
     await shot(page, size, 'd07-compare-cities');
   });

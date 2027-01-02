@@ -1,6 +1,6 @@
 # The sections of the Empire view also stand beside the map
 
-2027-01-01, [#5068](https://github.com/samcorcos/legatum/issues/5068), part of [#4798](https://github.com/samcorcos/legatum/issues/4798). Behind `?empirezoom=1`, off by default. Sam asked for the Empire view to replace the Cities, Army, Diplomacy and World market windows. A player needs those before the Medieval Age opens the view, and on the 2D map, which has no Empire view. So the same side panel also opens beside those maps.
+2027-01-01, [#5068](https://github.com/samcorcos/legatum/issues/5068), part of [#4798](https://github.com/samcorcos/legatum/issues/4798). On for everyone since 2027-01-01 (#5068). Sam asked for the Empire view to replace the Cities, Army, Diplomacy and World market windows. A player needs those before the Medieval Age opens the view, and on the 2D map, which has no Empire view. So the same side panel also opens beside those maps.
 
 **This is the agents' choice, not Sam's, and he can change it: on the 3D map, from the Medieval Age, a click or a key that asks for a section zooms out to the Empire view.** The other choice was to open the panel beside the close map there too. Zooming out keeps one place for each section once the view is open, and Tactical goes back to where the player was. To change it, take the zoom out of `openPanel` in `app/src/map/empirePanelShown.ts`. A click on a material zooms out too. If playtests find that jarring, only a material's Buy and Sell would open beside the close map, and Cities, Army, Diplomacy and the portraits would keep zooming.
 
@@ -14,12 +14,12 @@
 - **It makes room for the map.** Escape or × closes it. So does choosing a unit, Show on map, and picking a tile or a mission's city. C opens Cities, and a second C undoes the first: it closes the panel, or goes back to the close map if C or the Cities button zoomed out from there. Choosing a city keeps it open, because the city's own panel stands on the other side. Below 960 pixels wide choosing a city closes it, because almost no map is left between the two. While it is open, the small map, the race and the missions are hidden.
 - **Return goes to the next decision.** With none left, the first Return closes the panel, and only the next one ends the turn. A button in the panel keeps Return only for a player who moves with Tab. A keyboard player who closes the panel is back on the button that opened it.
 - **Someone who watches one empire has all five sections in every Age**, without orders. God view has three of them (below).
-- **Relations** in the command bar opens the table of wars and Alliances at the foot of Diplomacy, in place of its window. Buy materials and Sell materials open Trade, and a material chosen there opens on that side.
+- **Wars and Alliances** in the command bar (once called Relations, which still finds it) opens the table of wars and Alliances at the foot of Diplomacy, in place of its window. Buy materials and Sell materials open Trade, and a material chosen there opens on that side.
 - **The advisor only points at sections that are there.** With Cities and Army open, a lesson about Diplomacy, Trade, the race or the missions waits until the panel closes. While the panel is closed, the lesson on comparing prices leads through Diplomacy to Trade and a material.
-- **The 2D map says once when two sections become five.** The advisor tells the player when the Medieval Age begins there, in the place where he introduces the Empire view on the 3D map. Someone who changes to the 3D map later still gets that introduction. While he talks, the card of a tapped tile is hidden, and he ends short of the missions.
+- **The 2D map says once when two sections become five.** The advisor tells the player when the Medieval Age begins there, in the place where he introduces the Empire view on the 3D map. Someone who changes to the 3D map later still gets that introduction. No everyday tip follows either introduction in the same turn; only what can't wait does, such as a city under attack or a call to arms. His tips start again the next turn. While he talks, the card of a tapped tile is hidden, and he ends short of the missions.
 - **The advisor's card stays off the panel** at every width (#5111).
 - **With `?desk=1`** the rail and the panel stand in the same place, so opening one closes the other.
-- **Buying a material that is also sold every turn** shows the standing sale and a link to change it. With both rules on one material, every screen names the amount really kept, the higher of the two, as the engine does.
+- **Buying a material that is also sold every turn** shows the standing sale and a link to change it. Once an order is given, both rules for every turn stand below it, so setting one needs no form. With both rules on one material, every screen names the amount really kept, the higher of the two, as the engine does.
 
 ## God view shows only what is true of every empire
 
@@ -33,6 +33,7 @@ God view is the first empire's view with the whole map revealed. So the old wind
 | World market | Trade: the price of every material |
 | Cities, Army, Quick deals | Not there. Choose an empire under Spectating |
 
+- C opens the cities of the empire you watch. In God view it says “Pick an empire to see its cities.”
 - Going from one empire's cities or army to God view opens the Overview.
 - Beside the 2D map, God view has no button for the panel. It is there after opening it through one empire's eyes. On the 3D map the Empire view shows it.
 - A way to pick an empire inside Cities and Army was considered and left out: Spectating already does it.
@@ -50,6 +51,21 @@ The agent's choices, for everything the World market window shows to have a plac
 - **Somebody who only watches** reads the same news with every empire called by its name, or "An empire not met yet".
 - **A refused rule is marked like a refused order**, in red, in this list and in the window's: "Can’t keep at least 100". Its reason and its Cancel are under "Trades this turn", as for any other refused order. The rule that stays in force is still named. The window used to name only one rule of two.
 
-**What is left before the switch goes on for everyone** (the next pull request on #5068):
+## The Whole map button goes once Empire does the same
 
-- **The advisor, the Guide, How to Play and "Whole map"** still describe the old windows.
+The agents' choice, not Sam's.
+
+- **On the 3D map, from the Medieval Age, there is no Whole map button.** Empire shows the same land, so two buttons side by side would do one thing. One that led back from a whole map opened before that Age stays until it is used.
+- **Before that Age, and always on the 2D map, it stays, with its name.** There it is the only way to see everything.
+- **M works everywhere.** On the 3D map from the Medieval Age it changes between Tactical and Empire, and the button that leads to the other view says so on hover.
+
+## Left out on purpose
+
+Where each part of the old windows went is in the pull request that turns the switch on. The agents left these out, besides the list in the issue:
+
+- **The Gold you have**, above the deals: the top bar shows it. The old line also took off Gold already promised in this turn's offers and gifts. The top bar does not.
+- **Food before the people eat** ("12 grown") in the list of cities: the city's own panel has both figures.
+
+An empire's AI level, its refused offers and its betrayals moved from the list of empires to its own page. God view's list keeps the AI level.
+
+**What is left** (the last part of #5068): the files of the old windows are still there, and `?empirezoom=0` opens them. Both go together.

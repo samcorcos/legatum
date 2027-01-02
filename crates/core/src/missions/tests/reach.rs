@@ -247,7 +247,7 @@ fn answers(s: &GameState) -> Vec<Result<(), String>> {
     let cities: Vec<_> = s.cities_of(P0).map(|c| c.id).collect();
     Slot::all()
         .flat_map(|x| cities.iter().map(move |c| (x, *c)))
-        .map(|(x, c)| check_order(s, s, P0, x.chapter, x.route, Some(c)))
+        .map(|(x, c)| check_order(s, s, P0, x.chapter, x.route, Some(c), None))
         .collect()
 }
 

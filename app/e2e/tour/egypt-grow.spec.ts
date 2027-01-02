@@ -81,9 +81,9 @@ for (const size of SIZES) test.describe(`egypt-grow tomb order ${size.name}`, ()
     await growth.click(); await page.waitForTimeout(500);
     await shot(page, size, 'e05-ordered-breakdown');
     await page.keyboard.press('Escape');
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ citiesOpen: true }));
-    await expect(page.getByTestId('cities-overview')).toContainText('Paused');
-    await shot(page, size, 'e05-ordered-overview');
+    await page.getByTestId('cities-button').click();
+    await expect(page.getByTestId('empire-tomb')).toBeVisible();
+    await shot(page, size, 'e05-ordered-cities');
   });
   test('e06-egypt-pause-ordered', async ({ page }) => {
     test.setTimeout(120_000);

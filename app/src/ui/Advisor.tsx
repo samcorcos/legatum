@@ -12,7 +12,7 @@ import { useCombatFx } from '../feel';
 import { mapPressed, mapTaken, mapViewport, slideMap } from '../map/camera';
 import { useMapTouch } from '../map/mapTouch';
 import { tileOnScreen } from '../map/screenPos';
-import { empireOpenIn, empireSwitchOn } from '../empireUnlock';
+import { empireOpenIn } from '../empireUnlock';
 import { currentCampaign, hasHeldReportRequest, useGame } from '../store';
 import { isPaused } from '../pause';
 import type { GameClient } from '../client';
@@ -95,7 +95,7 @@ export function targetElement(target: Exclude<NonNullable<AdvisorTarget>, { kind
         : null;
       return exact ?? first(`${RACE} .rivals button.rv-row`, `${RACE} .rivals-foot button`, `${RACE} [data-testid="leader-ribbon-toggle"]`, ...inDiplomacy(target.value, target.part), TO_DIPLOMACY, `${DIPLOMACY} .ed-back`, '[data-advisor-target="race"]');
     }
-    case 'panelTrade': return first('.ep-nav button[data-section="Trade"]:not([aria-current])', '.ed-goods', '.ed');
+    case 'panelTrade': return first('.ep-nav button[data-section="Trade"]:not([aria-current])', '.ed-goods', '.ed-back', '.ed');
     case 'panelNews': return first('.ep-nav button[data-section="Trade"]:not([aria-current])', '.ed-news-link', '.ed-back', '.ed');
     case 'found': return action(/^Found City/i);
     case 'pillage': return action(/^Pillage/i);
@@ -210,7 +210,7 @@ export function stepInstruction(
   if (kind === 'production-row') return 'Open the highlighted row to see the build options.';
   if (kind === 'strip-faces' && step.target?.kind === 'control' && step.target.name !== 'race') return `${/\b[Tt]ap\b/.test(step.instruction) ? 'Tap' : 'Click'} the faces at the top right. ${step.instruction}`;
   if (kind === 'panel-overview') return 'Open Overview in the panel to see this.';
-  if (step.target?.kind === 'control' && step.target.name === 'panelTrade') return kind === 'panel-section' ? step.instruction : 'Choose a material.';
+  if (step.target?.kind === 'control' && step.target.name === 'panelTrade') return kind === 'panel-section' ? step.instruction : kind === 'panel-materials' ? 'Go back to All materials, then choose a material.' : 'Choose a material.';
   if (step.target?.kind === 'control' && step.target.name === 'panelNews') return kind === 'panel-section' ? step.instruction : kind === 'panel-materials' ? 'Go back to All materials, then open News.' : 'Open News.';
   if (kind === 'panel-section' || kind === 'panel-empire' || kind === 'panel-page' || kind === 'panel-back') return diplomacyStep(step.instruction, kind);
   if (kind === 'materials-button') return step.instruction.replace(/^(Click|Tap) /, '$1 Materials, then ');
@@ -439,7 +439,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
   useEffect(() => {
     if (!target) { setRect(null); onKindRef.current?.('default'); return; }
     // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
-    let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null, jumped = false;
+    let frame = 0, scroll = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null, jumped = false;
     const askedAt = performance.now(), taken = mapTaken();
     const measure = () => {
       // A control that only shows on hover (a technology's +) stays shown while the advisor points at it.
@@ -456,7 +456,11 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
         quietly(() => useGame.getState().jumpTo(target.hex, true));
       }
       const kind = target.kind === 'control' ? targetAnchorKind(targetElement(target)) : 'default';
-      if (kind !== lastKind) { lastKind = kind; onKindRef.current?.(kind); }
+      if (kind !== lastKind) {
+        // The same step can go on at another control, on the page the last one opened: that one may be cut off in its turn.
+        if (lastKind !== null && target.kind === 'control') { window.clearTimeout(scroll); scroll = window.setTimeout(bringIntoView, 150); }
+        lastKind = kind; onKindRef.current?.(kind);
+      }
       // The map camera can glide and pan; follow it on every frame.
       frame = requestAnimationFrame(measure);
     };
@@ -472,12 +476,12 @@ export function AdvisorRing({ target, still, placed, onTargetKind, onDockOverflo
           return;
         }
       }
-      // A tree node or a build row can sit cut off at the edge of its own scroll area while still inside the window. Its ring needs room below it too (#4903).
-      const box = el?.closest('.tree-scroll, .city-panel')?.getBoundingClientRect();
+      // A tree node, a build row or a button in the side panel can sit cut off at the edge of its own scroll area while still inside the window. Its ring needs room below it too (#4903).
+      const box = el?.closest('.tree-scroll, .city-panel, .ep-body')?.getBoundingClientRect();
       const clipped = !!box && !!r && (r.top < box.top || r.bottom + RING_GAP > box.bottom || r.left < box.left || r.right > box.right);
       if (el && r && (r.top < 0 || r.bottom > innerHeight || clipped || !targetRect(target))) el.scrollIntoView({ block: clipped ? 'nearest' : 'center', inline: 'nearest' });
     };
-    const scroll = window.setTimeout(bringIntoView, 150);
+    scroll = window.setTimeout(bringIntoView, 150);
     return () => {
       cancelAnimationFrame(frame);
       window.clearTimeout(scroll);
@@ -674,7 +678,7 @@ export function Advisor() {
   // Nothing to plan while the card is hidden (a takeover, the Guide, a paused game) or before observeGame resets a switched game's history.
   const hostQuote = useAdvisorQuotes(view);
   const advice = view && enabled && !hidden && !awaitingGameSync ? advisorSuggestion({ view, orders: orders[seat] ?? [], errors: errors[seat], selection,
-    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, panel: empireSwitchOn(), sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
+    humans: humans.length, remote: client?.kind === 'remote', paused: gamePaused, canPing: useGame.getState().canPing(), pingArmed, openChip, canSuggestDeal: canQuoteDeal(client), dealPrice: (team, kind) => dealPrice(client, view, acceptedOrders(orders[seat] ?? [], errors[seat]), team, kind, hostQuote), discoveryTurn, yieldsVisible: overlays.yields, tableView: sections ? undefined : tableView, sections, touch, touchQueue, techOpen, mode, turnLabel, placingTile, placingBuild, local: useGame.getState(),
     researchQueueDrained: report?.events[seat]?.some((event) => event.type === 'ResearchQueueAdvanced' && event.player === view.me && event.next === null),
     events: report?.turn === view.turn - 1 ? report.events[seat] : [],
     eraUp: eraEntryFromReport(report, view, seat, reportHistory),
@@ -920,8 +924,8 @@ export function Advisor() {
         // The edges belong to the free map: never slide over the Victory race sidebar, This Turn, minimap, an open unit or city panel, or the connection banner.
         const panelElements = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .ms-side, .game .turn-action-dock, .game .turn-details, .game .empire-panel:not([aria-hidden="true"]), .d-rail, .minimap, .game .empire-switch, .unit-panel, .city-panel, .game .conn-banner')];
         const panels = panelElements.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
-        // The Victory race and the Empire view's panel stay in view at every width; the other panels only have to in a narrow window.
-        const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon, .game .empire-panel:not([aria-hidden="true"])')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        // The Victory race, the two map buttons and the Empire view's panel stay in view at every width; the other panels only have to in a narrow window.
+        const kept = innerWidth <= 960 ? panels : [...document.querySelectorAll('.game .leader-ribbon, .game .empire-switch, .game .empire-panel:not([aria-hidden="true"])')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         const coversPanel = cardCovers(kept, fallback);
         let relaxedCities = false;
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.

@@ -110,7 +110,7 @@ function TypeRows({ t, view, chips, noGold, locked, watching, touch, wide, span,
     </div></td></tr>}
     {!alone && <RestLine r={t.rest} promote={t.promote.only} air={t.air} locked={locked} open={open} touch={touch} span={span}>{!locked && !inRow && restable && t.rest && <RestButton r={t.rest} name={t.name} waiting={t.waiting} touch={touch} onRest={rest} />}</RestLine>}
     {t.queued && <tr className="ea-up done"><td colSpan={span}><div>
-      <p><Icon name="ui-check" size={13} className="ui-mark" /> Upgrading {t.queued.count}{t.queued.to.length > 0 && ` to ${t.queued.to.join(', ')}`} <Price gold={t.queued.gold} needs={t.queued.needs} noGold={noGold} /></p>
+      <p><Icon name="ui-check" size={13} className="ui-mark" /> Upgrading {t.queued.count}{t.queued.to.length > 0 && ` to ${t.queued.to.join(', ')}`}{(t.queued.needs.length > 0 || (!noGold && t.queued.gold > 0)) && <> for <Price gold={t.queued.gold} needs={t.queued.needs} noGold={noGold} /></>}</p>
       {!locked && t.queued.undo.length > 0 && <button type="button" className="btn" aria-label={`Undo ${t.queued.count === 1 ? 'upgrade' : counted(t.queued.undo.length, 'upgrade')}, ${t.name}`} onClick={once(() => undo(t.queued!.undo, '.ea-up:not(.done) .btn'))}>{t.queued.undo.length < t.queued.count ? `Undo ${t.queued.undo.length}` : 'Undo'}</button>}
     </div></td></tr>}
     {t.refused.map((r) => <tr key={r.why} className="ea-up refused"><td colSpan={span}><div>
@@ -174,7 +174,7 @@ function UpgradeLine({ u, name, open, chips, noGold, locked, touch, onUpgrade }:
   // Beside a button that leaves some out, every reason is said.
   const shown = u.gaps.filter((g) => open || n > 0 || !g.quiet), thing = (g: UpgradeGap) => { const chip = g.kind && chips.find((c) => c.kind === g.kind); return !g.kind ? <Amounts text={g.text} /> : <>{g.text}{chip ? <Tip rich placement="left" className="ea-material" summary={chip.summary} content={chipDetails(chip)}>{g.kind}</Tip> : g.kind}</>; };
   // Nothing to click: what it lacks is all there is to say, until the type is open.
-  if (!n && !open) return <div className="ea-lacks">To {u.to}: {shown.map((g, i) => <Fragment key={g.text}>{i > 0 && ', '}{g.lacks && (u.of === 1 ? 'needs ' : `${g.lacks} ${g.lacks === 1 ? 'needs' : 'need'} `)}{thing(g)}</Fragment>)}</div>;
+  if (!n && !open) return <div className="ea-lacks">To {u.to}: {shown.map((g, i) => <Fragment key={g.text}>{i > 0 && ', '}{g.lacks && (u.of === 1 ? 'needs ' : g.who ? `${g.who} needs ` : `${g.lacks} ${g.lacks === 1 ? 'needs' : 'need'} `)}{thing(g)}</Fragment>)}</div>;
   return <>
     <div><div>To {u.to}{u.gain && <> · {u.gain}</>}{n > 0 ? <Price gold={u.gold} needs={u.needs} noGold={noGold} /> : null}</div>
       {n > 0 && !locked && <Tip placement="left" className="ea-tip" content={touch ? null : more}><button type="button" className="btn" aria-label={`${label} to ${u.to}, ${name}`} onClick={once(onUpgrade)}>{label}</button></Tip>}</div>

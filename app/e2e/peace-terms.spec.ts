@@ -8,6 +8,7 @@ import { openGame, readSaveFile } from './autosave';
 import { test, expect } from './fixtures';
 import { INDIA_SPARTA, withFront } from './limitedWarSave';
 import { SIZES } from './tour/helpers';
+import { closePanel, openDiplomacy } from './sections';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
 type Store = { legatum: typeof useGame };
@@ -35,10 +36,10 @@ for (const { name, width, height } of SIZES) test(`weariness and Peace say what 
   await shot('peace-table');
   await page.keyboard.press('Escape');
 
-  await page.evaluate((team) => (window as unknown as Store).legatum.getState().set({ diplomacyOpen: true, diplomacyTeam: team, diplomacyTakeover: null }), them);
+  await openDiplomacy(page, them);
   await expect(page.locator('.diplomacy-weariness')).toContainText('War weariness');
   await shot('diplomacy');
-  await page.evaluate(() => (window as unknown as Store).legatum.getState().set({ diplomacyOpen: false }));
+  await closePanel(page);
 
   const mine = view.cities.filter((c) => c.owner === view.me).slice(0, 3), sparta = view.players.find((p) => p.team === them)!.id;
   const relation = { a: Math.min(me, them), b: Math.max(me, them), state: 'Peace' as const, security: null, effective_turn: view.turn, guarantee_until: view.turn + 10, version: 9, war_id: null, declarers: [] };

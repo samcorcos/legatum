@@ -20,3 +20,8 @@ continue beyond the column. Lines from the same source share a lane.
 
 The default Industry tree must have at least one such placement within five
 lanes. The core test checks one placement. The app can choose another.
+
+We expect no change in era length. Costs are the same and Medieval still
+needs every Ancient technology. Mathematics can come 24 Science sooner
+if the player puts off Irrigation. The maintainer has paused balance
+simulations, so we have not simulated the effect on era length.

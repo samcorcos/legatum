@@ -89,7 +89,7 @@ for (const size of SIZES) test.describe(`city pins ${size.name}`, () => {
     // Clicking the pin's own picture takes it off, and the tile takes it back.
     const icon = await page.evaluate((hex) => {
       const map = (window as unknown as GameWindow).legatumMap, a = map.toScreen(hex), b = map.toScreen({ q: hex.q + 1, r: hex.r });
-      return { x: (b.x - a.x) / Math.sqrt(3) * 0.48, y: (b.x - a.x) / Math.sqrt(3) * 0.26 };
+      return { x: (b.x - a.x) / Math.sqrt(3) * 0.55, y: 0 };
     }, hex);
     const on = await hexPoint(page, hex);
     await page.mouse.click(on.x + icon.x, on.y + icon.y);

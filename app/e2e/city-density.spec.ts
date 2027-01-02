@@ -16,6 +16,7 @@ import { siegeFixture } from '../src/test/siegeFixture';
 import { wallsFixture } from '../src/test/wallsFixture';
 import { TECHS } from '../src/data';
 import { loadFixture, stageHallReport } from './tour/helpers';
+import { panel as sections } from './sections';
 
 type GameWindow = Window & { legatum: typeof useGame };
 const SIZES = [{ width: 1000, height: 600 }, { width: 1280, height: 800 }, { width: 1440, height: 900 }];
@@ -164,8 +165,8 @@ test.describe('city yields visible', () => {
         await mkdir(yieldsShots, { recursive: true });
         await page.screenshot({ path: `${yieldsShots}/${name}-${size.width}x${size.height}.png`, animations: 'disabled' });
         await compare.click();
-        await expect(page.getByTestId('cities-overview')).toBeVisible();
-        await expect(page.getByTestId('cities-overview').getByRole('columnheader', { name: 'Production' })).toHaveAttribute('aria-sort', 'descending');
+        await expect(sections(page).getByRole('table', { name: 'Your cities' })).toBeVisible();
+        await expect(sections(page).getByRole('columnheader', { name: 'Production' })).toHaveAttribute('aria-sort', 'descending');
       });
     }
   });
