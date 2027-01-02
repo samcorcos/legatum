@@ -5676,6 +5676,12 @@ fn city_detail(
             });
         }
     }
+    let governor_next = crate::provinces::province_of(state, c)
+        .filter(|_| state.player(c.owner).is_human)
+        .and_then(|p| {
+            let ws = wonders.get_or_insert_with(|| cached.wonders(state));
+            crate::governor::choose_next_cached(state, c, p.focus, cached.squatted(), Some(ws))
+        });
     cache.put(c.id, cached);
     let idle_yields = Some(yields_for(None));
     let building_rate = {
@@ -5836,9 +5842,7 @@ fn city_detail(
         province: crate::provinces::province_of(state, c).map(|p| p.id),
         governed: crate::provinces::boosted(c, c.producing),
         normal_speed,
-        governor_next: crate::provinces::province_of(state, c)
-            .filter(|_| state.player(c.owner).is_human)
-            .and_then(|p| crate::governor::choose_next(state, c, p.focus)),
+        governor_next,
         governor_walls_neighbour: (crate::provinces::boosted(c, c.producing)
             && c.producing == Some(crate::rules::cities::WALLS)
             && state.player(c.owner).is_human)

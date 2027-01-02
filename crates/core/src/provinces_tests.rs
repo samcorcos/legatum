@@ -1188,7 +1188,7 @@ fn byzantium_governed_rate_matches_real_turn_progress() {
     // Constantinople, keeps 2.
     s.map.get_mut(pos.neighbors()[1]).unwrap().terrain = Terrain::Hills;
     let squatted = economy::denied_near(&s, &s.cities[&id]);
-    let rate = governor::governed_rate(&s, &s.cities[&id], &squatted, &[]);
+    let rate = governor::governed_rate(&s, &s.cities[&id], &squatted, None, &[]);
     assert_eq!(rate, 2);
 
     // Put FOE at War on the border: at rate 2 -> 3 after Deep Quarry (30 Prod, +2 -> base 5,
