@@ -165,6 +165,21 @@ fn fogs_on(p: vec2f, n: Near) -> vec2f {
     let sea = smoothstep(vec2(.3),vec2(.8),water/max(all.y-vec2(hidden.y,unknown.y),vec2(.0001)));
     return mix(vec2(now.x,rest.x),vec2(now.y,rest.y),sea);
 }
+// Nearest hex cell to `p`, counting unknown hexes (unlike `near`, which skips unknown land).
+fn cell_of(p: vec2f) -> vec2i {
+    let row = i32(floor(p.y/DOWN));
+    var best = vec2i(0);
+    var dist = 1e9;
+    for (var r = row; r <= row+1; r++) {
+        let col = i32(floor(p.x/ACROSS-.5*f32(r&1)));
+        for (var c = col; c <= col+1; c++) {
+            let off = p-middle(vec2(c,r));
+            let d = dot(off,off);
+            if d < dist { dist = d; best = vec2(c,r); }
+        }
+    }
+    return best;
+}
 // How much of the known land round a place is currently in sight, from 0 (all remembered) to 1 (all live).
 fn seen_part(p: vec2f) -> f32 {
     let row = i32(round(p.y/DOWN));
@@ -184,23 +199,26 @@ fn seen_part(p: vec2f) -> f32 {
     }
     return seen/max(known,.0001);
 }
-// Billowy low-altitude valley mist: four domain-warped octaves.
-fn mist_billow(q0: vec2f) -> f32 {
-    let w = 14.*vec2(raw_swell(q0*.017).x,raw_swell(q0.yx*.017+vec2(13.7,5.2)).x);
-    var q = q0+w;
+// Billowy low-altitude valley mist: height and directional slope toward the sun in one pass (no second noise walk).
+// `octaves` is 3 on ground and 2 on remembered models to keep overdrawn forests fast on integrated GPUs.
+fn mist_billow(q0: vec2f, sun2: vec2f, octaves: i32) -> vec2f {
+    var q = q0*.022;
+    var s = sun2;
     var v = 0.;
-    var a = .50;
-    var f = .024;
-    for (var i = 0; i < 4; i++) {
-        v += a*(.5+raw_swell(q*f).x);
-        q = vec2(.8*q.x-.6*q.y,.6*q.x+.8*q.y)+vec2(41.,-23.);
-        f *= 2.05;
-        a *= .52;
+    var slope = 0.;
+    var a = .54;
+    for (var i = 0; i < octaves; i++) {
+        let n = raw_swell(q);
+        v += a*(.5+n.x);
+        slope += a*dot(vec2(n.z,n.y),s);
+        q = vec2(.8*q.x-.6*q.y,.6*q.x+.8*q.y)*2.08+vec2(17.3,-9.7);
+        s = vec2(.8*s.x-.6*s.y,.6*s.x+.8*s.y);
+        a *= .50;
     }
-    return clamp(v,0.,1.);
+    return vec2(clamp(v,0.,1.),slope);
 }
-// Rolling white valley fog over remembered land: hugs flat plains and curls softly along the live-vision border while
-// hills, trees, and towns rise clearer through the mist. Skips interior live-vision hexes and the Empire paper map.
+// Rolling white valley fog over remembered ground: hugs flat plains and curls softly along the live-vision border while
+// hills rise clearer through the mist. Skips interior live-vision hexes and the Empire paper map.
 fn valley_fog(col_in: vec3f, p3: vec3f, own_hex: u32) -> vec3f {
     let state = own_hex&3u;
     let on_edge = (own_hex&SIGHT_EDGE) != 0u;
@@ -209,25 +227,42 @@ fn valley_fog(col_in: vec3f, p3: vec3f, own_hex: u32) -> vec3f {
     let ray = p3-board.eye;
     let t = (10.-board.eye.z)/min(ray.z,-.05);
     let qc = board.eye.xy+ray.xy*clamp(t,0.,1.2);
-    let drift = .12*raw_swell(p3.xy*.025+3.).x+.06*raw_swell(p3.xy*.06+11.).x;
-    let s = p_seen+drift*p_seen*(1.-p_seen);
+    var s = p_seen;
+    if on_edge {
+        let drift = .15*raw_swell(p3.xy*.028+3.).x;
+        s = p_seen+drift*p_seen*(1.-p_seen);
+    }
     let rem = 1.-smoothstep(.24,.76,s);
     let front = smoothstep(.10,.44,s)*(1.-smoothstep(.44,.74,s));
     if rem <= .001 && front <= .001 { return col_in; }
     let sun2 = normalize(board.sun.xy);
-    let n0 = mist_billow(qc);
-    let n1 = mist_billow(qc+sun2*7.);
+    let m = mist_billow(qc,sun2,3);
     let valley = 1.-.42*smoothstep(3.,14.,p3.z);
-    let billow = smoothstep(.28,.76,n0);
-    let front_puff = smoothstep(.28,.68,n0)*front;
-    let lit_c = clamp(.60+2.0*(n0-n1)+.20*billow,0.,1.);
+    let billow = smoothstep(.24,.76,m.x);
+    let front_puff = smoothstep(.26,.68,m.x)*front;
+    let lit_c = clamp(.60-.95*m.y+.22*billow,0.,1.);
     // Over bright snow, cool the mist troughs slightly so the rolling fog stays visible against white ground.
     let pale = smoothstep(.74,.88,dot(col_in,vec3(.3,.59,.11)));
     let trough = mix(vec3(.78,.81,.85),vec3(.65,.71,.79),pale);
     let fcol = mix(trough,vec3(.98,.975,.95),lit_c);
-    var col = col_in*(1.-.14*front_puff*(1.-smoothstep(.40,.58,s)));
+    let col = col_in*(1.-.14*front_puff*(1.-smoothstep(.40,.58,s)));
     let alpha = clamp((.20+.27*billow)*rem*valley+.26*front_puff,0.,.72)*(1.-board.empire.z);
     return mix(col,fcol,alpha);
+}
+// Lighter valley mist for remembered trees, towns, works and outcrops. Uses `foot` to check the model's own hex (counting
+// unknown land so a publicly visible wonder on unexplored terrain never picks up a neighbour's fog) and only 2 octaves.
+fn valley_fog_model(col_in: vec3f, p3: vec3f, foot: vec2f) -> vec3f {
+    if board.empire.z >= 1. || (hex_at(cell_of(foot)).x&3u) != 1u { return col_in; }
+    let sun2 = normalize(board.sun.xy);
+    let m = mist_billow(p3.xy,sun2,2);
+    let valley = 1.-.42*smoothstep(3.,14.,p3.z);
+    let billow = smoothstep(.24,.76,m.x);
+    let lit_c = clamp(.60-.95*m.y+.22*billow,0.,1.);
+    let pale = smoothstep(.74,.88,dot(col_in,vec3(.3,.59,.11)));
+    let trough = mix(vec3(.78,.81,.85),vec3(.65,.71,.79),pale);
+    let fcol = mix(trough,vec3(.98,.975,.95),lit_c);
+    let alpha = clamp((.20+.27*billow)*valley,0.,.62)*(1.-board.empire.z);
+    return mix(col_in,fcol,alpha);
 }
 
 // The same on the plain plot of a wonder on unknown land, `at` from its middle. It ends in fog all round.

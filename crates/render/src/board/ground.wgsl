@@ -706,7 +706,6 @@ fn lay_at(p: vec2f, scale: f32) -> vec4f {
     return vec4(normalize(s.xyz*2.-1.),s.w);
 }
 
-
 // ---- the paint: brush strokes over the painted map's own grounds. Colours here are
 // the screen's own, as they are mixed on a palette; `painted` turns them to light at the end.
 fn toss(cell: vec2i, salt: u32) -> vec4f {

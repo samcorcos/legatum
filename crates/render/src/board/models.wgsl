@@ -701,7 +701,8 @@ fn coloured_whole(v: Solid, own: vec4f, coarse_uv: vec2f, blend: f32, growing: b
     var veil = vec2(0.);
     if fires == TREE || fires == PROP { veil = fogs_on_growth(v.p,foot); }
     if fires == PLOT { veil = vec2(fog_on_plot(v.p-foot,v.p.xy)); }
-    let color = valley_fog(shade+fire*(1.-shade),v.p,near(v.p.xy).hex.x);
+    var color = shade+fire*(1.-shade);
+    if tint.w < .5 && fires != PLOT { color = valley_fog_model(color,v.p,foot.xy); }
     if fires == 0u && tint.w > .5 && tint.w < 1. { return vec4(color,(tint.w*255.-128.)/127.); }
     if veil.x == 0. { return vec4(mark.rgb+color*(1.-mark.a),1.); }
     // What fog lies there only while land just found comes out of it goes under the mark, and what stays goes over it.
