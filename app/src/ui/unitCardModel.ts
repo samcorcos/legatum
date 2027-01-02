@@ -174,7 +174,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView) {
   // Walled enemy cities shoot before anyone moves, whatever this unit is ordered to do; a lethal total replaces the heal forecasts.
   const healForecastText = healForecast(unit);
   const healReasonId = `heal-why-${unit.id}`;
-  const moveLessonTile = useAdvisor((s) => !s.quiet && s.showing === `unit:${unit.id}` && s.tileTarget);
+  const moveLessonTile = useAdvisor((s) => !s.quiet && s.showing === `unit:${unit.id}` && !!s.tileTarget);
   const lead = closed ? (movePrimary && !pending ? 'move' : null) : unitLead({ leads: leads && !pending, scout: unit.kind === 'Scout', roleAction, canFound, coloniaHere, improvePrimary, movePrimary,
     preferShot, canExplore: canAutoExplore(unit.kind), locked, moveLessonTile });
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
